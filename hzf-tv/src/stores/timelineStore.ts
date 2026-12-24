@@ -196,6 +196,7 @@ interface TimelineState {
   selectedTrackId: string;
   layerPreview: LayerPreviewState;
   videoFit: 'contain' | 'cover';
+  cropMask: { video: CropMaskState; image: CropMaskState };
   subtitleCues: SubtitleCue[];
   timedSubsEnabled: boolean;
   segments: ClipSegment[];
@@ -204,6 +205,8 @@ interface TimelineState {
   future: HistorySnapshot[];
   selectTrack: (id: string) => void;
   setVideoFit: (fit: 'contain' | 'cover') => void;
+  updateCropMask: (layer: 'video' | 'image', patch: Partial<CropMaskState>) => void;
+  resetCropMask: (layer: 'video' | 'image') => void;
   toggleTrackFlag: (id: string, flag: 'locked' | 'syncLocked' | 'muted' | 'hidden') => void;
   updateTrackBlend: (id: string, patch: { blendMode?: BlendModeValue; opacity?: number; fill?: number }) => void;
   updateLayerPreview: (patch: Partial<LayerPreviewState>, label?: string) => void;
