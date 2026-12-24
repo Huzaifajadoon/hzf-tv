@@ -4,6 +4,7 @@ import type {
   BlendModeValue,
   HistorySnapshot,
   LayerPreviewState,
+  CropMaskState,
   TrackItem,
 } from '../types/studio';
 
