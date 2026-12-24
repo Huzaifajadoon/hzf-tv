@@ -23,6 +23,42 @@ export interface ClipSegment {
 }
 
 const MAX_HISTORY = 100;
+export const DEFAULT_CROP_MASK: CropMaskState = {
+  cropTop: 0,
+  cropBottom: 0,
+  cropLeft: 0,
+  cropRight: 0,
+  maskShape: 'none',
+};
+
+export function buildClipPath(cm?: CropMaskState): string | undefined {
+  if (!cm) return undefined;
+  const top = Math.max(0, Math.min(45, cm.cropTop));
+  const bottom = Math.max(0, Math.min(45, cm.cropBottom));
+  const left = Math.max(0, Math.min(45, cm.cropLeft));
+  const right = Math.max(0, Math.min(45, cm.cropRight));
+  const hasCrop = top > 0 || bottom > 0 || left > 0 || right > 0;
+  if (cm.maskShape === 'circle') {
+    const rx = Math.max(5, (100 - left - right) / 2);
+    const ry = Math.max(5, (100 - top - bottom) / 2);
+    const cx = left + rx;
+    const cy = top + ry;
+    return `ellipse(${rx}% ${ry}% at ${cx}% ${cy}%)`;
+  }
+  if (cm.maskShape === 'diamond') {
+    const cx = (left + (100 - right)) / 2;
+    const cy = (top + (100 - bottom)) / 2;
+    return `polygon(${cx}% ${top}%, ${100 - right}% ${cy}%, ${cx}% ${100 - bottom}%, ${left}% ${cy}%)`;
+  }
+  if (cm.maskShape === 'rounded') {
+    return `inset(${top}% ${right}% ${bottom}% ${left}% round 18%)`;
+  }
+  if (cm.maskShape === 'rect' || hasCrop) {
+    return `inset(${top}% ${right}% ${bottom}% ${left}%)`;
+  }
+  return undefined;
+}
+
 
 export function getEffectiveSegments(totalDuration: number, segments: ClipSegment[]): ClipSegment[] {
   const safeDur = Math.max(0.5, totalDuration);
