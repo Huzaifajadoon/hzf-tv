@@ -30,6 +30,7 @@ import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
 import {
   getKeptSegments,
+  buildClipPath,
   getNextKeptTime,
   useTimelineStore,
 } from '../../stores/timelineStore';
@@ -298,6 +299,7 @@ export function PreviewPanel() {
   const timedSubsEnabled = useTimelineStore((s) => s.timedSubsEnabled);
   const videoFit = useTimelineStore((s) => s.videoFit);
   const setVideoFit = useTimelineStore((s) => s.setVideoFit);
+  const cropMask = useTimelineStore((s) => s.cropMask);
   const selectTrack = useTimelineStore((s) => s.selectTrack);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
@@ -1561,6 +1563,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 transform: `translate(-50%, -50%) scale(${videoT.scale})`,
                 mixBlendMode: videoTrack?.blendMode ?? 'normal',
                 opacity: videoHidden ? 0 : ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000,
+                clipPath: buildClipPath(cropMask?.video),
               }}
             />
           )}
@@ -1590,6 +1593,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 transform: `translate(-50%, -50%) scale(${imageT.scale})`,
                 mixBlendMode: imageTrack?.blendMode ?? 'normal',
                 opacity: ((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000,
+                clipPath: buildClipPath(cropMask?.image),
                 WebkitTouchCallout: 'none',
               }}
             />
