@@ -296,6 +296,8 @@ export function PreviewPanel() {
   const tracks = useTimelineStore((s) => s.tracks);
   const subtitleCues = useTimelineStore((s) => s.subtitleCues);
   const timedSubsEnabled = useTimelineStore((s) => s.timedSubsEnabled);
+  const videoFit = useTimelineStore((s) => s.videoFit);
+  const setVideoFit = useTimelineStore((s) => s.setVideoFit);
   const selectTrack = useTimelineStore((s) => s.selectTrack);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
@@ -542,6 +544,7 @@ export function PreviewPanel() {
     imageHidden,
     textHidden,
     subtitleHidden,
+    videoFit,
     activeVideo?.objectUrl,
     activeImage?.objectUrl,
   ]);
@@ -836,7 +839,6 @@ export function PreviewPanel() {
     }
   }, [currentTime, isPlaying, activeVideo?.objectUrl, activeAudio?.objectUrl]);
 
-  // Playback loop honoring cut/deleted segments
   useEffect(() => {
     if (!isPlaying) return;
     let raf = 0;
@@ -1126,7 +1128,10 @@ export function PreviewPanel() {
 
         if (tempVideo && !videoHidden && tempVideo.videoWidth > 0 && tempVideo.videoHeight > 0) {
           const vt = tState.video;
-          const vScale = Math.max(W / tempVideo.videoWidth, H / tempVideo.videoHeight) * vt.scale;
+          const vScale =
+            (tlState.videoFit === 'cover'
+              ? Math.max(W / tempVideo.videoWidth, H / tempVideo.videoHeight)
+              : Math.min(W / tempVideo.videoWidth, H / tempVideo.videoHeight)) * vt.scale;
           const dw = tempVideo.videoWidth * vScale;
           const dh = tempVideo.videoHeight * vScale;
           const cx = W * (0.5 + vt.x / 100);
@@ -1150,9 +1155,9 @@ export function PreviewPanel() {
           const cx = W * (0.5 + it.x / 100);
           const cy = H * (0.5 + it.y / 100);
           ctx.save();
-          ctx.globalAlpha = ((imageTrack?.opacity ?? 85) * (imageTrack?.fill ?? 100)) / 10000;
+          ctx.globalAlpha = ((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000;
           try {
-            ctx.globalCompositeOperation = toCanvasBlend(imageTrack?.blendMode ?? 'overlay');
+            ctx.globalCompositeOperation = toCanvasBlend(imageTrack?.blendMode ?? 'normal');
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
@@ -1178,7 +1183,7 @@ export function PreviewPanel() {
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
-          ctx.fillText(preview.sampleText || 'BLEND ANYTHING', cx, cy);
+          ctx.fillText(preview.sampleText || 'TITLE TEXT', cx, cy);
           ctx.restore();
         }
 
@@ -1547,7 +1552,9 @@ export function PreviewPanel() {
                   audioRef.current.play().catch(() => {});
                 }
               }}
-              className="pointer-events-none absolute z-0 h-full w-full select-none object-cover"
+              className={`pointer-events-none absolute z-0 h-full w-full select-none ${
+                videoFit === 'cover' ? 'object-cover' : 'object-contain'
+              }`}
               style={{
                 left: `${50 + videoT.x}%`,
                 top: `${50 + videoT.y}%`,
@@ -1581,8 +1588,8 @@ export function PreviewPanel() {
                 left: `${50 + imageT.x}%`,
                 top: `${50 + imageT.y}%`,
                 transform: `translate(-50%, -50%) scale(${imageT.scale})`,
-                mixBlendMode: imageTrack?.blendMode ?? 'overlay',
-                opacity: ((imageTrack?.opacity ?? 85) * (imageTrack?.fill ?? 100)) / 10000,
+                mixBlendMode: imageTrack?.blendMode ?? 'normal',
+                opacity: ((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000,
                 WebkitTouchCallout: 'none',
               }}
             />
@@ -1605,7 +1612,7 @@ export function PreviewPanel() {
                 textShadow: '0 2px 20px rgba(0,0,0,0.45)',
               }}
             >
-              {preview.sampleText || 'BLEND ANYTHING'}
+              {preview.sampleText || 'TITLE TEXT'}
             </div>
           )}
 
@@ -1789,6 +1796,20 @@ export function PreviewPanel() {
             >
               {currentHidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
               {currentHidden ? 'Show' : 'Hide'}
+            </button>
+          )}
+          {selectedLayer === 'video' && (
+            <button
+              type="button"
+              onClick={() => setVideoFit(videoFit === 'contain' ? 'cover' : 'contain')}
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+              style={{
+                borderColor: videoFit === 'cover' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                color: videoFit === 'cover' ? 'var(--hzf-accent)' : 'var(--hzf-text)',
+                backgroundColor: 'var(--hzf-bg)',
+              }}
+            >
+              {videoFit === 'contain' ? 'Fit (No Crop)' : 'Fill (Crop)'}
             </button>
           )}
           {(selectedLayer === 'video' || selectedLayer === 'audio') && (
