@@ -32,9 +32,7 @@ export function getEffectiveSegments(totalDuration: number, segments: ClipSegmen
   for (const s of segments) {
     const start = Math.max(0, Math.min(safeDur, s.start));
     const end = Math.max(0, Math.min(safeDur, s.end));
-    if (end - start > 0.05) {
-      clamped.push({ ...s, start, end });
-    }
+    if (end - start > 0.05) clamped.push({ ...s, start, end });
   }
   return clamped.length > 0 ? clamped : [{ id: 'seg-full', start: 0, end: safeDur }];
 }
@@ -53,31 +51,19 @@ export function getNextKeptTime(
   const kept = getKeptSegments(totalDuration, segments);
   const firstStart = kept[0].start;
   const lastEnd = kept[kept.length - 1].end;
-
-  if (time < firstStart - 0.02) {
-    return { time: firstStart, jumped: true, wrapped: false };
-  }
-
+  if (time < firstStart - 0.02) return { time: firstStart, jumped: true, wrapped: false };
   for (const seg of kept) {
-    if (time >= seg.start - 0.02 && time < seg.end - 0.02) {
-      return { time, jumped: false, wrapped: false };
-    }
-    if (time < seg.start) {
-      return { time: seg.start, jumped: true, wrapped: false };
-    }
+    if (time >= seg.start - 0.02 && time < seg.end - 0.02) return { time, jumped: false, wrapped: false };
+    if (time < seg.start) return { time: seg.start, jumped: true, wrapped: false };
   }
-
-  if (time >= lastEnd - 0.02) {
-    return { time: firstStart, jumped: true, wrapped: true };
-  }
-
+  if (time >= lastEnd - 0.02) return { time: firstStart, jumped: true, wrapped: true };
   return { time, jumped: false, wrapped: false };
 }
 
 const initialTracks: TrackItem[] = [
   {
     id: 'trk-subtitle',
-    name: 'AI Subtitles (Glastic)',
+    name: 'Subtitles',
     kind: 'subtitle',
     color: '#D4AF5A',
     locked: false,
@@ -90,15 +76,15 @@ const initialTracks: TrackItem[] = [
   },
   {
     id: 'trk-text',
-    name: 'Title / Blend Text',
+    name: 'Title Text',
     kind: 'text',
     color: '#4F8CFF',
     locked: false,
     syncLocked: true,
     muted: false,
     hidden: false,
-    blendMode: 'screen',
-    opacity: 92,
+    blendMode: 'normal',
+    opacity: 100,
     fill: 100,
   },
   {
@@ -110,8 +96,8 @@ const initialTracks: TrackItem[] = [
     syncLocked: true,
     muted: false,
     hidden: false,
-    blendMode: 'overlay',
-    opacity: 85,
+    blendMode: 'normal',
+    opacity: 100,
     fill: 100,
   },
   {
@@ -132,7 +118,7 @@ const initialTracks: TrackItem[] = [
     name: 'Voice / Dialogue',
     kind: 'audio',
     color: '#38BDF8',
-    locked: true,
+    locked: false,
     syncLocked: true,
     muted: false,
     hidden: false,
@@ -156,14 +142,14 @@ const initialTracks: TrackItem[] = [
 ];
 
 const initialLayerPreview: LayerPreviewState = {
-  sampleText: 'BLEND ANYTHING',
-  subtitleText: 'Glastic AI subtitles adapt cleanly to every frame',
-  blendMode: 'screen',
-  opacity: 95,
+  sampleText: 'TITLE TEXT',
+  subtitleText: 'Type your subtitle here',
+  blendMode: 'normal',
+  opacity: 100,
   fill: 100,
   glassBlurPx: 14,
   glassOpacity: 0.62,
-  showSafeZone: true,
+  showSafeZone: false,
   textBehindHint: false,
   aspectPreset: '16:9',
 };
@@ -172,6 +158,7 @@ interface TimelineState {
   tracks: TrackItem[];
   selectedTrackId: string;
   layerPreview: LayerPreviewState;
+  videoFit: 'contain' | 'cover';
   subtitleCues: SubtitleCue[];
   timedSubsEnabled: boolean;
   segments: ClipSegment[];
@@ -179,6 +166,7 @@ interface TimelineState {
   past: HistorySnapshot[];
   future: HistorySnapshot[];
   selectTrack: (id: string) => void;
+  setVideoFit: (fit: 'contain' | 'cover') => void;
   toggleTrackFlag: (id: string, flag: 'locked' | 'syncLocked' | 'muted' | 'hidden') => void;
   updateTrackBlend: (id: string, patch: { blendMode?: BlendModeValue; opacity?: number; fill?: number }) => void;
   updateLayerPreview: (patch: Partial<LayerPreviewState>, label?: string) => void;
@@ -217,8 +205,9 @@ export const useTimelineStore = create<TimelineState>()(
   persist(
     (set, get) => ({
       tracks: initialTracks,
-      selectedTrackId: 'trk-text',
+      selectedTrackId: 'trk-video',
       layerPreview: initialLayerPreview,
+      videoFit: 'contain',
       subtitleCues: [],
       timedSubsEnabled: true,
       segments: [],
@@ -227,6 +216,8 @@ export const useTimelineStore = create<TimelineState>()(
       future: [],
 
       selectTrack: (id) => set({ selectedTrackId: id }),
+
+      setVideoFit: (videoFit) => set({ videoFit }),
 
       toggleTrackFlag: (id, flag) => {
         const state = get();
@@ -304,23 +295,11 @@ export const useTimelineStore = create<TimelineState>()(
         const base = getEffectiveSegments(totalDuration, get().segments);
         const idx = base.findIndex((s) => time >= s.start + 0.2 && time <= s.end - 0.2);
         if (idx === -1) return false;
-
         const target = base[idx];
         const cut = round2(time);
-        const left: ClipSegment = {
-          id: `seg-${Date.now()}-a`,
-          start: round2(target.start),
-          end: cut,
-          deleted: target.deleted,
-        };
-        const right: ClipSegment = {
-          id: `seg-${Date.now()}-b`,
-          start: cut,
-          end: round2(target.end),
-          deleted: target.deleted,
-        };
-        const next = [...base.slice(0, idx), left, right, ...base.slice(idx + 1)];
-        set({ segments: next, selectedSegmentId: right.id });
+        const left: ClipSegment = { id: `seg-${Date.now()}-a`, start: round2(target.start), end: cut, deleted: target.deleted };
+        const right: ClipSegment = { id: `seg-${Date.now()}-b`, start: cut, end: round2(target.end), deleted: target.deleted };
+        set({ segments: [...base.slice(0, idx), left, right, ...base.slice(idx + 1)], selectedSegmentId: right.id });
         return true;
       },
 
@@ -329,14 +308,11 @@ export const useTimelineStore = create<TimelineState>()(
         const cut = round2(Math.max(0, Math.min(totalDuration - 0.2, time)));
         const next: ClipSegment[] = [];
         for (const s of base) {
-          if (s.end <= cut + 0.05) {
-            next.push({ ...s, deleted: true });
-          } else if (s.start < cut && s.end > cut) {
+          if (s.end <= cut + 0.05) next.push({ ...s, deleted: true });
+          else if (s.start < cut && s.end > cut) {
             next.push({ id: `seg-${Date.now()}-l`, start: round2(s.start), end: cut, deleted: true });
             next.push({ id: `seg-${Date.now()}-r`, start: cut, end: round2(s.end), deleted: s.deleted });
-          } else {
-            next.push(s);
-          }
+          } else next.push(s);
         }
         if (next.every((s) => s.deleted)) return false;
         set({ segments: next, selectedSegmentId: null });
@@ -348,14 +324,11 @@ export const useTimelineStore = create<TimelineState>()(
         const cut = round2(Math.max(0.2, Math.min(totalDuration, time)));
         const next: ClipSegment[] = [];
         for (const s of base) {
-          if (s.start >= cut - 0.05) {
-            next.push({ ...s, deleted: true });
-          } else if (s.start < cut && s.end > cut) {
+          if (s.start >= cut - 0.05) next.push({ ...s, deleted: true });
+          else if (s.start < cut && s.end > cut) {
             next.push({ id: `seg-${Date.now()}-l`, start: round2(s.start), end: cut, deleted: s.deleted });
             next.push({ id: `seg-${Date.now()}-r`, start: cut, end: round2(s.end), deleted: true });
-          } else {
-            next.push(s);
-          }
+          } else next.push(s);
         }
         if (next.every((s) => s.deleted)) return false;
         set({ segments: next, selectedSegmentId: null });
@@ -402,6 +375,7 @@ export const useTimelineStore = create<TimelineState>()(
         set({
           tracks: initialTracks,
           layerPreview: initialLayerPreview,
+          videoFit: 'contain',
           subtitleCues: [],
           timedSubsEnabled: true,
           segments: [],
@@ -411,11 +385,12 @@ export const useTimelineStore = create<TimelineState>()(
         }),
     }),
     {
-      name: 'hzf-tv-timeline-v1',
+      name: 'hzf-tv-timeline-v2',
       partialize: (state) => ({
         tracks: state.tracks,
         selectedTrackId: state.selectedTrackId,
         layerPreview: state.layerPreview,
+        videoFit: state.videoFit,
         subtitleCues: state.subtitleCues,
         timedSubsEnabled: state.timedSubsEnabled,
         segments: state.segments,
