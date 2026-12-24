@@ -248,6 +248,23 @@ export const useTimelineStore = create<TimelineState>()(
       selectedTrackId: 'trk-video',
       layerPreview: initialLayerPreview,
       videoFit: 'contain',
+            updateCropMask: (layer, patch) =>
+        set((s) => ({
+          cropMask: {
+            ...s.cropMask,
+            [layer]: { ...s.cropMask[layer], ...patch },
+          },
+        })),
+
+      resetCropMask: (layer) =>
+        set((s) => ({
+          cropMask: {
+            ...s.cropMask,
+            [layer]: { ...DEFAULT_CROP_MASK },
+          },
+        })),
+      
+      cropMask: { video: { ...DEFAULT_CROP_MASK }, image: { ...DEFAULT_CROP_MASK } },
       subtitleCues: [],
       timedSubsEnabled: true,
       segments: [],
