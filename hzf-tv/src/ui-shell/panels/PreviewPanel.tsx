@@ -1,7 +1,8 @@
 import {
+  Eye,
+  EyeOff,
   Lock,
   Minus,
-  Move,
   Music,
   Pause,
   Play,
@@ -9,6 +10,10 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  Trash2,
+  Unlock,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   useCallback,
@@ -25,7 +30,8 @@ import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { AspectPreset } from '../../types/studio';
 
-type LayerKey = 'video' | 'image' | 'text' | 'subtitle';
+type VisualLayerKey = 'video' | 'image' | 'text' | 'subtitle';
+type LayerKey = VisualLayerKey | 'audio';
 
 interface LayerTransform {
   x: number;
@@ -47,7 +53,7 @@ interface Point {
 
 interface GestureState {
   mode: 'move' | 'resize' | 'pinch';
-  layer: LayerKey;
+  layer: VisualLayerKey;
   startTransform: LayerTransform;
   startCenter: Point;
   startDist: number;
@@ -57,7 +63,7 @@ interface GestureState {
   moved: boolean;
 }
 
-const DEFAULT_TRANSFORMS: Record<LayerKey, LayerTransform> = {
+const DEFAULT_TRANSFORMS: Record<VisualLayerKey, LayerTransform> = {
   video: { x: 0, y: 0, scale: 1 },
   image: { x: 0, y: 0, scale: 1 },
   text: { x: 0, y: 0, scale: 1 },
@@ -69,6 +75,7 @@ const TRACK_ID_MAP: Record<LayerKey, string> = {
   image: 'trk-image',
   text: 'trk-text',
   subtitle: 'trk-subtitle',
+  audio: 'trk-audio',
 };
 
 const LAYER_LABELS: Record<LayerKey, string> = {
@@ -76,15 +83,26 @@ const LAYER_LABELS: Record<LayerKey, string> = {
   image: 'Photo',
   text: 'Title',
   subtitle: 'Sub',
+  audio: 'Audio',
 };
 
-const LAYER_ORDER: LayerKey[] = ['subtitle', 'text', 'image', 'video'];
+const ASPECT_RATIOS: Record<AspectPreset, number> = {
+  '16:9': 16 / 9,
+  '9:16': 9 / 16,
+  '1:1': 1,
+  '4:5': 4 / 5,
+};
+
+const VISUAL_LAYER_ORDER: VisualLayerKey[] = ['subtitle', 'text', 'image', 'video'];
+
+function isVisualLayer(layer: LayerKey | null): layer is VisualLayerKey {
+  return layer !== null && layer !== 'audio';
+}
 
 interface LayerTransformState {
-  transforms: Record<LayerKey, LayerTransform>;
-  setTransform: (layer: LayerKey, patch: Partial<LayerTransform>) => void;
-  resetLayer: (layer: LayerKey) => void;
-  resetAll: () => void;
+  transforms: Record<VisualLayerKey, LayerTransform>;
+  setTransform: (layer: VisualLayerKey, patch: Partial<LayerTransform>) => void;
+  resetLayer: (layer: VisualLayerKey) => void;
 }
 
 const useLayerTransformStore = create<LayerTransformState>()(
@@ -113,26 +131,10 @@ const useLayerTransformStore = create<LayerTransformState>()(
             [layer]: { ...DEFAULT_TRANSFORMS[layer] },
           },
         })),
-      resetAll: () =>
-        set({
-          transforms: {
-            video: { ...DEFAULT_TRANSFORMS.video },
-            image: { ...DEFAULT_TRANSFORMS.image },
-            text: { ...DEFAULT_TRANSFORMS.text },
-            subtitle: { ...DEFAULT_TRANSFORMS.subtitle },
-          },
-        }),
     }),
     { name: 'hzf-tv-transforms-v1' }
   )
 );
-
-const ASPECT_CLASSES: Record<AspectPreset, string> = {
-  '16:9': 'aspect-video max-w-[680px]',
-  '9:16': 'aspect-[9/16] max-h-[380px]',
-  '1:1': 'aspect-square max-h-[380px]',
-  '4:5': 'aspect-[4/5] max-h-[380px]',
-};
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -170,7 +172,7 @@ function clampRectToStage(raw: BoxRect, stageW: number, stageH: number): BoxRect
   };
 }
 
-function isPointInBox(x: number, y: number, box: BoxRect, pad = 6): boolean {
+function isPointInBox(x: number, y: number, box: BoxRect, pad = 8): boolean {
   return (
     x >= box.left - pad &&
     x <= box.left + box.width + pad &&
@@ -180,7 +182,7 @@ function isPointInBox(x: number, y: number, box: BoxRect, pad = 6): boolean {
 }
 
 function isNearCorner(x: number, y: number, box: BoxRect): boolean {
-  const hitRadius = box.width < 56 || box.height < 56 ? 12 : 26;
+  const hitRadius = box.width < 56 || box.height < 56 ? 14 : 28;
   const corners: Point[] = [
     { x: box.left, y: box.top },
     { x: box.left + box.width, y: box.top },
@@ -197,11 +199,13 @@ export function PreviewPanel() {
   const togglePlay = usePlaybackStore((s) => s.togglePlay);
   const setTime = usePlaybackStore((s) => s.setTime);
   const setDuration = usePlaybackStore((s) => s.setDuration);
+  const setPlaying = usePlaybackStore((s) => s.setPlaying);
   const stepFrame = usePlaybackStore((s) => s.stepFrame);
 
   const preview = useTimelineStore((s) => s.layerPreview);
   const tracks = useTimelineStore((s) => s.tracks);
   const selectTrack = useTimelineStore((s) => s.selectTrack);
+  const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
 
@@ -209,6 +213,7 @@ export function PreviewPanel() {
   const activeVideoId = useProjectStore((s) => s.activeVideoId);
   const activeImageId = useProjectStore((s) => s.activeImageId);
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
+  const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
 
   const transforms = useLayerTransformStore((s) => s.transforms);
   const setTransform = useLayerTransformStore((s) => s.setTransform);
@@ -236,9 +241,17 @@ export function PreviewPanel() {
       if (layer === 'video') return videoTrack?.locked ?? false;
       if (layer === 'image') return imageTrack?.locked ?? false;
       if (layer === 'text') return textTrack?.locked ?? false;
-      return (subtitleTrack?.locked ?? false) || brandLocked;
+      if (layer === 'subtitle') return (subtitleTrack?.locked ?? false) || brandLocked;
+      return audioTrack?.locked ?? false;
     },
-    [videoTrack?.locked, imageTrack?.locked, textTrack?.locked, subtitleTrack?.locked, brandLocked]
+    [
+      videoTrack?.locked,
+      imageTrack?.locked,
+      textTrack?.locked,
+      subtitleTrack?.locked,
+      audioTrack?.locked,
+      brandLocked,
+    ]
   );
 
   const isLayerHidden = useCallback(
@@ -246,21 +259,26 @@ export function PreviewPanel() {
       if (layer === 'video') return videoHidden || !activeVideo;
       if (layer === 'image') return imageHidden || !activeImage;
       if (layer === 'text') return textHidden;
-      return subtitleHidden;
+      if (layer === 'subtitle') return subtitleHidden;
+      return !activeAudio;
     },
-    [videoHidden, imageHidden, textHidden, subtitleHidden, activeVideo, activeImage]
+    [videoHidden, imageHidden, textHidden, subtitleHidden, activeVideo, activeImage, activeAudio]
   );
 
-  const [selectedLayer, setSelectedLayer] = useState<LayerKey | null>(
-    activeImage ? 'image' : 'text'
+  const [selectedLayer, setSelectedLayer] = useState<LayerKey>(
+    activeImage ? 'image' : activeVideo ? 'video' : 'text'
   );
+  const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null);
   const [selectionBox, setSelectionBox] = useState<BoxRect | null>(null);
   const [isInteracting, setIsInteracting] = useState(false);
   const [snapX, setSnapX] = useState(false);
   const [snapY, setSnapY] = useState(false);
   const [videoError, setVideoError] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  const stageOuterRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const touchPadRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
@@ -268,8 +286,61 @@ export function PreviewPanel() {
   const subtitleRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<GestureState | null>(null);
   const lastTouchTimeRef = useRef(0);
+  const statusTimerRef = useRef<number | null>(null);
 
-  const getLayerElement = useCallback((layer: LayerKey): HTMLElement | null => {
+  const showStatus = useCallback((msg: string) => {
+    setStatusMsg(msg);
+    if (statusTimerRef.current !== null) {
+      window.clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = window.setTimeout(() => {
+      setStatusMsg(null);
+      statusTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) {
+        window.clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Measure outer preview area and fit the EXACT aspect ratio (fixes 9:16 Reel shape on mobile!)
+  useLayoutEffect(() => {
+    const outer = stageOuterRef.current;
+    if (!outer) return;
+
+    const computeSize = () => {
+      const rect = outer.getBoundingClientRect();
+      const availW = Math.floor(rect.width - 6);
+      const availH = Math.floor(rect.height - 6);
+      if (availW <= 40 || availH <= 40) return;
+
+      const ratio = ASPECT_RATIOS[preview.aspectPreset];
+      let w = availW;
+      let h = w / ratio;
+      if (h > availH) {
+        h = availH;
+        w = h * ratio;
+      }
+
+      const nextW = Math.max(80, Math.round(w));
+      const nextH = Math.max(80, Math.round(h));
+      setStageSize((prev) =>
+        prev && prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }
+      );
+    };
+
+    computeSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => computeSize());
+    ro.observe(outer);
+    return () => ro.disconnect();
+  }, [preview.aspectPreset]);
+
+  const getLayerElement = useCallback((layer: VisualLayerKey): HTMLElement | null => {
     if (layer === 'video') return videoRef.current;
     if (layer === 'image') return imageRef.current;
     if (layer === 'text') return textRef.current;
@@ -277,7 +348,7 @@ export function PreviewPanel() {
   }, []);
 
   const getRawBox = useCallback(
-    (layer: LayerKey): BoxRect | null => {
+    (layer: VisualLayerKey): BoxRect | null => {
       const stage = stageRef.current;
       const el = getLayerElement(layer);
       if (!stage || !el) return null;
@@ -302,7 +373,17 @@ export function PreviewPanel() {
     [selectTrack]
   );
 
-  // Keep latest state accessible inside native touch/mouse listeners without tearing them down mid-drag
+  // If currently selected media layer gets removed, fall back cleanly
+  useEffect(() => {
+    if (selectedLayer === 'audio' && !activeAudio) {
+      setSelectedLayer(activeVideo ? 'video' : activeImage ? 'image' : 'text');
+    } else if (selectedLayer === 'image' && !activeImage) {
+      setSelectedLayer(activeVideo ? 'video' : 'text');
+    } else if (selectedLayer === 'video' && !activeVideo) {
+      setSelectedLayer(activeImage ? 'image' : 'text');
+    }
+  }, [selectedLayer, activeVideo, activeImage, activeAudio]);
+
   const latestRef = useRef({
     selectedLayer,
     isLayerLocked,
@@ -323,7 +404,7 @@ export function PreviewPanel() {
 
   const measureSelectionBox = useCallback(() => {
     const stage = stageRef.current;
-    if (!stage || !selectedLayer || isLayerHidden(selectedLayer)) {
+    if (!stage || !isVisualLayer(selectedLayer) || isLayerHidden(selectedLayer)) {
       setSelectionBox(null);
       return;
     }
@@ -352,6 +433,7 @@ export function PreviewPanel() {
     measureSelectionBox();
   }, [
     measureSelectionBox,
+    stageSize,
     transforms,
     preview.aspectPreset,
     preview.sampleText,
@@ -364,22 +446,14 @@ export function PreviewPanel() {
     activeImage?.objectUrl,
   ]);
 
+  // Dedicated empty touch pad sits above all media/blur elements so Android Chrome never hijacks drags
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => measureSelectionBox());
-    ro.observe(stage);
-    return () => ro.disconnect();
-  }, [measureSelectionBox]);
+    const pad = touchPadRef.current;
+    if (!pad) return;
 
-  // Bulletproof native touch (Android Chrome / iOS) + window mouse drag/resize/pinch handlers
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const hitTestTopLayer = (lx: number, ly: number): LayerKey | null => {
+    const hitTestTopLayer = (lx: number, ly: number): VisualLayerKey | null => {
       const ctx = latestRef.current;
-      for (const layer of LAYER_ORDER) {
+      for (const layer of VISUAL_LAYER_ORDER) {
         if (ctx.isLayerHidden(layer)) continue;
         const box = ctx.getRawBox(layer);
         if (box && isPointInBox(lx, ly, box)) {
@@ -392,14 +466,16 @@ export function PreviewPanel() {
     const startGesture = (points: Point[]) => {
       if (points.length === 0) return;
       const ctx = latestRef.current;
-      const stageRect = stage.getBoundingClientRect();
+      const stageRect = pad.getBoundingClientRect();
       if (stageRect.width <= 0 || stageRect.height <= 0) return;
 
       const storeTransforms = useLayerTransformStore.getState().transforms;
+      const currentSelected = isVisualLayer(ctx.selectedLayer) ? ctx.selectedLayer : null;
 
-      // Two-finger pinch anywhere on stage
       if (points.length >= 2) {
-        const target = ctx.selectedLayer ?? hitTestTopLayer(points[0].x - stageRect.left, points[0].y - stageRect.top);
+        const target =
+          currentSelected ??
+          hitTestTopLayer(points[0].x - stageRect.left, points[0].y - stageRect.top);
         if (!target) return;
         ctx.pickLayer(target);
         gestureRef.current = {
@@ -420,10 +496,13 @@ export function PreviewPanel() {
       const p = points[0];
       const lx = p.x - stageRect.left;
       const ly = p.y - stageRect.top;
-      const currentSelected = ctx.selectedLayer;
 
-      // Check 1-finger corner resize handle on currently selected layer first
-      if (currentSelected && !ctx.isLayerHidden(currentSelected) && !ctx.isLayerLocked(currentSelected)) {
+      // 1-finger resize via any of the 4 corner handles
+      if (
+        currentSelected &&
+        !ctx.isLayerHidden(currentSelected) &&
+        !ctx.isLayerLocked(currentSelected)
+      ) {
         const raw = ctx.getRawBox(currentSelected);
         if (raw) {
           const clamped = clampRectToStage(raw, stageRect.width, stageRect.height);
@@ -447,8 +526,7 @@ export function PreviewPanel() {
         }
       }
 
-      // Check whether the user grabbed inside the already-selected layer box
-      let target: LayerKey | null = null;
+      let target: VisualLayerKey | null = null;
       let startedInsideSelected = false;
 
       if (currentSelected && !ctx.isLayerHidden(currentSelected)) {
@@ -459,7 +537,6 @@ export function PreviewPanel() {
         }
       }
 
-      // Otherwise hit-test topmost visible layer, or fall back to keeping selectedLayer movable from empty area
       if (!target) {
         const hit = hitTestTopLayer(lx, ly);
         if (hit) {
@@ -491,12 +568,11 @@ export function PreviewPanel() {
       if (!gesture || points.length === 0) return;
 
       const ctx = latestRef.current;
-      const stageRect = stage.getBoundingClientRect();
+      const stageRect = pad.getBoundingClientRect();
       if (stageRect.width <= 0 || stageRect.height <= 0) return;
 
       if (ctx.isLayerLocked(gesture.layer) || ctx.isLayerHidden(gesture.layer)) return;
 
-      // Transition seamlessly into pinch when a second finger touches down
       if (points.length >= 2 && gesture.mode !== 'pinch') {
         gesture.mode = 'pinch';
         gesture.startTransform = { ...useLayerTransformStore.getState().transforms[gesture.layer] };
@@ -547,7 +623,6 @@ export function PreviewPanel() {
         return;
       }
 
-      // Single-finger / mouse move
       const dx = points[0].x - gesture.startCenter.x;
       const dy = points[0].y - gesture.startCenter.y;
       if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
@@ -575,7 +650,6 @@ export function PreviewPanel() {
     const endGesture = (remainingPoints: Point[]) => {
       const gesture = gestureRef.current;
 
-      // Downgrade pinch back to move smoothly if one finger lifts
       if (gesture && remainingPoints.length === 1 && gesture.mode === 'pinch') {
         gesture.mode = 'move';
         gesture.startTransform = { ...useLayerTransformStore.getState().transforms[gesture.layer] };
@@ -586,9 +660,8 @@ export function PreviewPanel() {
 
       if (remainingPoints.length > 0) return;
 
-      // Quick tap inside selected box selects a smaller foreground layer sitting under the finger
       if (gesture && gesture.mode === 'move' && !gesture.moved && gesture.startedInsideSelected) {
-        const stageRect = stage.getBoundingClientRect();
+        const stageRect = pad.getBoundingClientRect();
         const hit = hitTestTopLayer(
           gesture.startCenter.x - stageRect.left,
           gesture.startCenter.y - stageRect.top
@@ -606,7 +679,7 @@ export function PreviewPanel() {
 
     const onTouchStart = (e: TouchEvent) => {
       lastTouchTimeRef.current = Date.now();
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       const pts = toPoints(e.touches);
       if (gestureRef.current && pts.length >= 2) {
         moveGesture(pts);
@@ -617,7 +690,7 @@ export function PreviewPanel() {
 
     const onTouchMove = (e: TouchEvent) => {
       lastTouchTimeRef.current = Date.now();
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       moveGesture(toPoints(e.touches));
     };
 
@@ -646,18 +719,18 @@ export function PreviewPanel() {
       window.addEventListener('mouseup', onMouseUp);
     };
 
-    stage.addEventListener('touchstart', onTouchStart, { passive: false });
-    stage.addEventListener('touchmove', onTouchMove, { passive: false });
-    stage.addEventListener('touchend', onTouchEnd);
-    stage.addEventListener('touchcancel', onTouchEnd);
-    stage.addEventListener('mousedown', onMouseDown);
+    pad.addEventListener('touchstart', onTouchStart, { passive: false });
+    pad.addEventListener('touchmove', onTouchMove, { passive: false });
+    pad.addEventListener('touchend', onTouchEnd);
+    pad.addEventListener('touchcancel', onTouchEnd);
+    pad.addEventListener('mousedown', onMouseDown);
 
     return () => {
-      stage.removeEventListener('touchstart', onTouchStart);
-      stage.removeEventListener('touchmove', onTouchMove);
-      stage.removeEventListener('touchend', onTouchEnd);
-      stage.removeEventListener('touchcancel', onTouchEnd);
-      stage.removeEventListener('mousedown', onMouseDown);
+      pad.removeEventListener('touchstart', onTouchStart);
+      pad.removeEventListener('touchmove', onTouchMove);
+      pad.removeEventListener('touchend', onTouchEnd);
+      pad.removeEventListener('touchcancel', onTouchEnd);
+      pad.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
     };
@@ -684,7 +757,6 @@ export function PreviewPanel() {
       v?.pause();
       a?.pause();
     }
-    // Intentionally triggers play/pause only when play state or active media changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, activeVideo?.objectUrl, activeAudio?.objectUrl]);
 
@@ -758,25 +830,99 @@ export function PreviewPanel() {
     }
   };
 
+  const handleDeleteSelected = () => {
+    if (selectedLayer === 'video') {
+      if (!activeVideo) return;
+      setPlaying(false);
+      setActiveMedia('video', null);
+      setTime(0);
+      setDuration(Math.max(1, activeAudio?.durationSec ?? 15));
+      showStatus('Video removed from stage (still saved in Media).');
+      return;
+    }
+    if (selectedLayer === 'image') {
+      if (!activeImage) return;
+      setActiveMedia('image', null);
+      showStatus('Photo removed from stage (still saved in Media).');
+      return;
+    }
+    if (selectedLayer === 'audio') {
+      if (!activeAudio) return;
+      setActiveMedia('audio', null);
+      if (!activeVideo) {
+        setPlaying(false);
+        setTime(0);
+        setDuration(15);
+      }
+      showStatus('Audio removed from stage (still saved in Media).');
+      return;
+    }
+
+    // For Title / Sub, hiding removes it cleanly and keeps it one tap away to restore
+    const trackHidden = selectedLayer === 'text' ? textHidden : subtitleHidden;
+    if (!trackHidden) {
+      toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'hidden');
+      showStatus(`${LAYER_LABELS[selectedLayer]} hidden. Tap Show anytime to bring it back.`);
+    }
+  };
+
+  const handleToggleHide = () => {
+    if (selectedLayer === 'audio') return;
+    toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'hidden');
+  };
+
+  const handleToggleMute = () => {
+    if (selectedLayer !== 'video' && selectedLayer !== 'audio') return;
+    toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'muted');
+  };
+
+  const handleToggleLock = () => {
+    if (selectedLayer === 'subtitle' && brandLocked) {
+      showStatus('Unlock the top Brand button to edit subtitles.');
+      return;
+    }
+    toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'locked');
+  };
+
   const stageLabel = activeVideo
     ? activeVideo.name
     : activeImage
       ? activeImage.name
-      : 'Clean Canvas Preview • Live CSS Blend Demo';
+      : 'Blank Canvas';
 
-  const currentTransform = selectedLayer ? transforms[selectedLayer] : null;
-  const currentLocked = selectedLayer ? isLayerLocked(selectedLayer) : false;
+  const currentIsVisual = isVisualLayer(selectedLayer);
+  const currentTransform = currentIsVisual ? transforms[selectedLayer] : null;
+  const currentLocked = isLayerLocked(selectedLayer);
+  const currentHidden =
+    selectedLayer === 'video'
+      ? videoHidden
+      : selectedLayer === 'image'
+        ? imageHidden
+        : selectedLayer === 'text'
+          ? textHidden
+          : selectedLayer === 'subtitle'
+            ? subtitleHidden
+            : false;
+  const currentMuted = selectedLayer === 'video' ? videoMuted : audioMuted;
+  const canDeleteMedia =
+    (selectedLayer === 'video' && Boolean(activeVideo)) ||
+    (selectedLayer === 'image' && Boolean(activeImage)) ||
+    (selectedLayer === 'audio' && Boolean(activeAudio));
+  const canDelete = canDeleteMedia || ((selectedLayer === 'text' || selectedLayer === 'subtitle') && !currentHidden);
 
   const videoT = transforms.video;
   const imageT = transforms.image;
   const textT = transforms.text;
   const subtitleT = transforms.subtitle;
 
-  const layerButtons: LayerKey[] = ['video', 'image', 'text', 'subtitle'];
+  const layerButtons: LayerKey[] = activeAudio
+    ? ['video', 'image', 'text', 'subtitle', 'audio']
+    : ['video', 'image', 'text', 'subtitle'];
+
   const badgeInside = selectionBox ? selectionBox.top < 24 : false;
 
   return (
-    <div className="flex h-full flex-col justify-between gap-2 p-3">
+    <div className="flex h-full min-h-0 flex-col gap-1.5 p-2">
       {/* Hidden Audio Track Player */}
       {activeAudio?.objectUrl && (
         <audio
@@ -797,14 +943,14 @@ export function PreviewPanel() {
       )}
 
       {/* Aspect switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex shrink-0 items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1">
           {(['16:9', '9:16', '1:1', '4:5'] as AspectPreset[]).map((ratio) => (
             <button
               key={ratio}
               type="button"
               onClick={() => updateLayerPreview({ aspectPreset: ratio }, `Switched canvas to ${ratio}`)}
-              className="rounded-[var(--hzf-radius-sm)] border px-2 py-0.5 text-[11px] font-medium cursor-pointer"
+              className="rounded-[var(--hzf-radius-sm)] border px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
               style={{
                 borderColor: preview.aspectPreset === ratio ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                 backgroundColor: preview.aspectPreset === ratio ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
@@ -816,22 +962,29 @@ export function PreviewPanel() {
           ))}
         </div>
         <span
-          className="max-w-[190px] truncate text-[11px] sm:max-w-xs"
+          className="max-w-[140px] truncate text-[10px] sm:max-w-xs"
           style={{ color: 'var(--hzf-text-muted)' }}
         >
           {stageLabel}
         </span>
       </div>
 
-      {/* Interactive Media + Blend Stage */}
-      <div className="flex flex-1 items-center justify-center overflow-hidden">
+      {/* True-Ratio Stage Wrapper */}
+      <div
+        ref={stageOuterRef}
+        className="flex min-h-[220px] w-full flex-1 items-center justify-center overflow-hidden"
+      >
         <div
           ref={stageRef}
           onContextMenu={(e) => e.preventDefault()}
-          className={`relative flex w-full cursor-move items-center justify-center overflow-hidden rounded-[var(--hzf-radius)] border select-none ${ASPECT_CLASSES[preview.aspectPreset]}`}
+          className="relative flex items-center justify-center overflow-hidden rounded-[var(--hzf-radius)] border select-none"
           style={{
+            width: stageSize ? `${stageSize.w}px` : 'auto',
+            height: stageSize ? `${stageSize.h}px` : '100%',
+            maxWidth: '100%',
+            maxHeight: '100%',
+            aspectRatio: String(ASPECT_RATIOS[preview.aspectPreset]),
             isolation: 'isolate',
-            touchAction: 'none',
             overscrollBehavior: 'contain',
             userSelect: 'none',
             WebkitUserSelect: 'none',
@@ -841,7 +994,7 @@ export function PreviewPanel() {
               'radial-gradient(circle at 25% 25%, #2B4B80 0%, transparent 48%), radial-gradient(circle at 75% 70%, #8E3A47 0%, transparent 50%), linear-gradient(135deg, #101218 0%, #1F2430 100%)',
           }}
         >
-          {/* Real Video Layer */}
+          {/* Video Layer */}
           {activeVideo?.objectUrl && (
             <video
               ref={videoRef}
@@ -859,6 +1012,7 @@ export function PreviewPanel() {
                 }
                 measureSelectionBox();
               }}
+              onCanPlay={measureSelectionBox}
               onEnded={(e) => {
                 const el = e.currentTarget;
                 el.currentTime = 0;
@@ -885,7 +1039,7 @@ export function PreviewPanel() {
           {/* Subtle moving highlight when no real video is loaded */}
           {!activeVideo && (
             <div
-              className="pointer-events-none absolute z-0 h-40 w-40 rounded-full opacity-55 blur-2xl"
+              className="pointer-events-none absolute z-0 h-32 w-32 rounded-full opacity-55 blur-2xl"
               style={{
                 background: 'linear-gradient(135deg, var(--hzf-accent), #38BDF8)',
                 left: `${12 + (currentTime / Math.max(1, duration)) * 60}%`,
@@ -894,7 +1048,7 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* Real Image Overlay Layer (tight bounding box around image pixels) */}
+          {/* Photo Overlay Layer */}
           {activeImage?.objectUrl && !imageHidden && (
             <img
               ref={imageRef}
@@ -914,46 +1068,22 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* Active Audio Badge */}
-          {activeAudio && (
-            <div
-              className="pointer-events-none absolute top-2.5 left-2.5 z-40 inline-flex max-w-[75%] items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] text-white backdrop-blur-md"
-              style={{ opacity: audioMuted ? 0.5 : 1 }}
-            >
-              <Music className="h-2.5 w-2.5 shrink-0" />
-              <span className="truncate">{activeAudio.name}</span>
-              {audioMuted && <span className="shrink-0 font-bold text-red-400">MUTED</span>}
-            </div>
-          )}
-
-          {/* Video Decode Fallback Warning */}
-          {videoError && (
-            <div className="pointer-events-none absolute inset-x-4 top-10 z-40 rounded-lg border border-red-400/50 bg-black/80 px-3 py-2 text-center text-[11px] text-red-200">
-              Could not play this video format on Chrome. Try an MP4 (H.264) clip.
-            </div>
-          )}
-
-          {/* Safe zone guide */}
-          {preview.showSafeZone && (
-            <div className="pointer-events-none absolute inset-4 z-40 rounded border border-dashed border-white/20" />
-          )}
-
-          {/* Universal Blend Text Layer */}
+          {/* Blend Title Layer */}
           {!textHidden && (
             <div
               ref={textRef}
-              className="pointer-events-none absolute z-20 w-max max-w-[92%] select-none px-2 py-1 text-center font-black tracking-tight text-white"
+              className="pointer-events-none absolute z-20 w-max max-w-[92%] select-none px-1.5 py-0.5 text-center font-black tracking-tight text-white"
               style={{
                 left: `${50 + textT.x}%`,
                 top: `${50 + textT.y}%`,
                 transform: `translate(-50%, -50%) scale(${textT.scale})`,
                 fontSize:
                   preview.aspectPreset === '9:16'
-                    ? 'clamp(1.6rem, 4vw, 2.4rem)'
-                    : 'clamp(2rem, 5vw, 3.6rem)',
+                    ? 'clamp(1.2rem, 4.5vw, 1.9rem)'
+                    : 'clamp(1.6rem, 5vw, 3rem)',
                 mixBlendMode: preview.blendMode,
                 opacity: (preview.opacity / 100) * (preview.fill / 100),
-                textShadow: '0 2px 24px rgba(0,0,0,0.45)',
+                textShadow: '0 2px 20px rgba(0,0,0,0.45)',
               }}
             >
               {preview.sampleText || 'BLEND ANYTHING'}
@@ -964,7 +1094,7 @@ export function PreviewPanel() {
           {!subtitleHidden && (
             <div
               ref={subtitleRef}
-              className="pointer-events-none absolute z-30 w-max max-w-[88%] select-none rounded-xl border px-3.5 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm"
+              className="pointer-events-none absolute z-30 w-max max-w-[88%] select-none rounded-xl border px-3 py-1.5 text-center text-[11px] font-medium text-white shadow-lg sm:text-sm"
               style={{
                 left: `${50 + subtitleT.x}%`,
                 top: `${50 + subtitleT.y}%`,
@@ -978,7 +1108,7 @@ export function PreviewPanel() {
               {preview.subtitleText}
               {brandLocked && (
                 <span
-                  className="ml-2 rounded px-1 py-0.5 text-[9px] font-bold"
+                  className="ml-1.5 rounded px-1 py-0.5 text-[8px] font-bold"
                   style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
                 >
                   LOCKED
@@ -986,6 +1116,42 @@ export function PreviewPanel() {
               )}
             </div>
           )}
+
+          {/* Active Audio Badge */}
+          {activeAudio && (
+            <div
+              className="pointer-events-none absolute top-2 left-2 z-40 inline-flex max-w-[80%] items-center gap-1 rounded-full border border-white/25 bg-black/60 px-2 py-0.5 text-[9px] text-white backdrop-blur-md"
+              style={{ opacity: audioMuted ? 0.5 : 1 }}
+            >
+              <Music className="h-2.5 w-2.5 shrink-0" />
+              <span className="truncate">{activeAudio.name}</span>
+              {audioMuted && <span className="shrink-0 font-bold text-red-400">MUTE</span>}
+            </div>
+          )}
+
+          {/* Safe zone guide */}
+          {preview.showSafeZone && (
+            <div className="pointer-events-none absolute inset-3 z-40 rounded border border-dashed border-white/20" />
+          )}
+
+          {/* Video Decode Fallback Warning */}
+          {videoError && (
+            <div className="pointer-events-none absolute inset-x-3 top-9 z-40 rounded-lg border border-red-400/50 bg-black/85 px-2.5 py-1.5 text-center text-[10px] text-red-200">
+              Could not play this video format on Chrome. Try an MP4 (H.264) clip.
+            </div>
+          )}
+
+          {/* Dedicated Transparent Touch Pad (sits above all media/blur layers!) */}
+          <div
+            ref={touchPadRef}
+            className="absolute inset-0 z-[45] cursor-move"
+            style={{
+              touchAction: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+              WebkitTouchCallout: 'none',
+            }}
+          />
 
           {/* Center Snap Guides */}
           {snapX && (
@@ -1001,8 +1167,8 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* High-Contrast Selection Frame Overlay (always unblended & on top) */}
-          {selectedLayer && selectionBox && currentTransform && (
+          {/* Unblended High-Contrast Selection Frame */}
+          {currentIsVisual && selectionBox && currentTransform && (
             <div
               className="pointer-events-none absolute z-50 rounded-[4px]"
               style={{
@@ -1014,19 +1180,18 @@ export function PreviewPanel() {
                   ? '2px dashed var(--hzf-accent)'
                   : '2px solid var(--hzf-accent)',
                 boxShadow: isInteracting
-                  ? '0 0 0 1.5px rgba(0,0,0,0.9), 0 0 20px color-mix(in srgb, var(--hzf-accent) 65%, transparent)'
-                  : '0 0 0 1.5px rgba(0,0,0,0.85), 0 0 12px color-mix(in srgb, var(--hzf-accent) 35%, transparent)',
+                  ? '0 0 0 1px #FFFFFF, 0 0 0 2.5px rgba(0,0,0,0.9), 0 0 18px color-mix(in srgb, var(--hzf-accent) 60%, transparent)'
+                  : '0 0 0 1px #FFFFFF, 0 0 0 2.5px rgba(0,0,0,0.85)',
                 backgroundColor: isInteracting
-                  ? 'color-mix(in srgb, var(--hzf-accent) 8%, transparent)'
+                  ? 'color-mix(in srgb, var(--hzf-accent) 10%, transparent)'
                   : 'transparent',
               }}
             >
-              {/* Floating Layer Label Badge */}
+              {/* Floating Layer Pill */}
               <div
-                className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shadow-md"
+                className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide shadow-md"
                 style={{
-                  top: badgeInside ? 4 : -21,
-                  left: Math.max(0, Math.min(0, selectionBox.width - 100)),
+                  top: badgeInside ? 4 : -20,
                   backgroundColor: 'var(--hzf-accent)',
                   color: '#0A0A0C',
                 }}
@@ -1039,23 +1204,23 @@ export function PreviewPanel() {
                 </span>
               </div>
 
-              {/* 4 Corner Drag-to-Resize Handles */}
+              {/* 4 Corner Drag Handles */}
               {!currentLocked && (
                 <>
                   <span
-                    className="absolute -top-1.5 -left-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    className="absolute -top-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
                     style={{ backgroundColor: 'var(--hzf-accent)' }}
                   />
                   <span
-                    className="absolute -top-1.5 -right-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    className="absolute -top-1.5 -right-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
                     style={{ backgroundColor: 'var(--hzf-accent)' }}
                   />
                   <span
-                    className="absolute -bottom-1.5 -left-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    className="absolute -bottom-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
                     style={{ backgroundColor: 'var(--hzf-accent)' }}
                   />
                   <span
-                    className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    className="absolute -right-1.5 -bottom-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
                     style={{ backgroundColor: 'var(--hzf-accent)' }}
                   />
                 </>
@@ -1065,63 +1230,148 @@ export function PreviewPanel() {
         </div>
       </div>
 
-      {/* Compact Layer Selector & Touch Transform Bar */}
+      {/* Status Toast */}
+      {statusMsg && (
+        <div
+          className="shrink-0 rounded-[var(--hzf-radius-sm)] border px-2 py-1 text-center text-[10px] font-medium"
+          style={{
+            borderColor: 'var(--hzf-accent)',
+            backgroundColor: 'color-mix(in srgb, var(--hzf-accent) 14%, var(--hzf-surface))',
+          }}
+        >
+          {statusMsg}
+        </div>
+      )}
+
+      {/* Layer Selector + Delete / Hide / Mute / Lock / Size Bar */}
       <div
-        className="flex flex-col gap-1.5 rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px]"
+        className="flex shrink-0 flex-col gap-1.5 rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px]"
         style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1">
-            <Move className="mr-0.5 h-3 w-3 shrink-0" style={{ color: 'var(--hzf-text-muted)' }} />
-            {layerButtons.map((layer) => {
-              const disabled =
-                (layer === 'video' && !activeVideo) || (layer === 'image' && !activeImage);
-              const active = selectedLayer === layer;
-              const locked = isLayerLocked(layer);
+        {/* Row 1: Layer Picker */}
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {layerButtons.map((layer) => {
+            const empty =
+              (layer === 'video' && !activeVideo) || (layer === 'image' && !activeImage);
+            const active = selectedLayer === layer;
+            const locked = isLayerLocked(layer);
+            const hidden =
+              (layer === 'video' && videoHidden) ||
+              (layer === 'image' && imageHidden) ||
+              (layer === 'text' && textHidden) ||
+              (layer === 'subtitle' && subtitleHidden);
 
-              return (
-                <button
-                  key={layer}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => pickLayer(layer)}
-                  className="inline-flex items-center gap-0.5 rounded px-2 py-0.5 font-medium cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{
-                    backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                    color: active ? '#0A0A0C' : 'var(--hzf-text)',
-                    border: `1px solid ${active ? 'var(--hzf-accent)' : 'var(--hzf-border)'}`,
-                  }}
-                >
-                  {locked && <Lock className="h-2.5 w-2.5" />}
-                  {LAYER_LABELS[layer]}
-                </button>
-              );
-            })}
-          </div>
+            return (
+              <button
+                key={layer}
+                type="button"
+                disabled={empty}
+                onClick={() => pickLayer(layer)}
+                className="inline-flex shrink-0 items-center gap-1 rounded px-2.5 py-1 font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-35"
+                style={{
+                  backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
+                  color: active ? '#0A0A0C' : 'var(--hzf-text)',
+                  border: `1.5px solid ${active ? 'var(--hzf-accent)' : 'var(--hzf-border)'}`,
+                  opacity: hidden && !active ? 0.55 : undefined,
+                }}
+              >
+                {locked && <Lock className="h-2.5 w-2.5" />}
+                {hidden && <EyeOff className="h-2.5 w-2.5" />}
+                <span>{LAYER_LABELS[layer]}</span>
+              </button>
+            );
+          })}
+        </div>
 
-          {selectedLayer && (
+        {/* Row 2: Quick Layer Actions */}
+        <div className="flex flex-wrap items-center gap-1">
+          {selectedLayer !== 'audio' && (
+            <button
+              type="button"
+              onClick={handleToggleHide}
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+              style={{
+                borderColor: currentHidden ? '#F59E0B' : 'var(--hzf-border)',
+                color: currentHidden ? '#F59E0B' : 'var(--hzf-text)',
+                backgroundColor: 'var(--hzf-bg)',
+              }}
+            >
+              {currentHidden ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+              {currentHidden ? 'Show' : 'Hide'}
+            </button>
+          )}
+
+          {(selectedLayer === 'video' || selectedLayer === 'audio') && (
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+              style={{
+                borderColor: currentMuted ? '#EF4444' : 'var(--hzf-border)',
+                color: currentMuted ? '#EF4444' : 'var(--hzf-text)',
+                backgroundColor: 'var(--hzf-bg)',
+              }}
+            >
+              {currentMuted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+              {currentMuted ? 'Unmute' : 'Mute'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleToggleLock}
+            className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer"
+            style={{
+              borderColor: currentLocked ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+              color: currentLocked ? 'var(--hzf-accent)' : 'var(--hzf-text)',
+              backgroundColor: 'var(--hzf-bg)',
+            }}
+          >
+            {currentLocked ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+            {currentLocked ? 'Unlock' : 'Lock'}
+          </button>
+
+          {currentIsVisual && (
             <button
               type="button"
               disabled={currentLocked}
               onClick={() => resetLayer(selectedLayer)}
-              className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] cursor-pointer disabled:opacity-40"
-              style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)' }}
-              title="Reset position and size"
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                borderColor: 'var(--hzf-border)',
+                color: 'var(--hzf-text-muted)',
+                backgroundColor: 'var(--hzf-bg)',
+              }}
             >
-              <RotateCcw className="h-2.5 w-2.5" /> Reset
+              <RotateCcw className="h-3 w-3" /> Reset
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={!canDelete}
+            onClick={handleDeleteSelected}
+            className="ml-auto inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-35"
+            style={{
+              borderColor: '#EF4444',
+              color: '#EF4444',
+              backgroundColor: 'color-mix(in srgb, #EF4444 12%, var(--hzf-bg))',
+            }}
+          >
+            <Trash2 className="h-3 w-3" /> Delete
+          </button>
         </div>
 
-        {selectedLayer && currentTransform && (
+        {/* Row 3: Size Slider for Visual Layers */}
+        {currentIsVisual && currentTransform && (
           <div className="flex items-center gap-2">
             {currentLocked ? (
               <span className="text-[10px]" style={{ color: 'var(--hzf-accent)' }}>
-                {LAYER_LABELS[selectedLayer]} is locked. Unlock it in Tracks or top Brand lock to move.
+                {LAYER_LABELS[selectedLayer]} is locked — tap Unlock above to drag or resize.
               </span>
             ) : isLayerHidden(selectedLayer) ? (
               <span className="text-[10px]" style={{ color: '#F59E0B' }}>
-                {LAYER_LABELS[selectedLayer]} is hidden. Turn the Eye icon back on in Tracks.
+                {LAYER_LABELS[selectedLayer]} is hidden — tap Show above to bring it back.
               </span>
             ) : (
               <>
@@ -1175,7 +1425,7 @@ export function PreviewPanel() {
 
       {/* Transport Bar */}
       <div
-        className="flex items-center justify-between gap-2 rounded-[var(--hzf-radius-sm)] border px-3 py-1.5"
+        className="flex shrink-0 items-center justify-between gap-2 rounded-[var(--hzf-radius-sm)] border px-3 py-1.5"
         style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
         <div className="flex items-center gap-1">
