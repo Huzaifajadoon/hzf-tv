@@ -8,6 +8,7 @@ export interface MediaItem extends MediaAssetStub {
   savedOnDevice?: boolean;
   objectUrl?: string;
   thumbnailUrl?: string;
+  filmstrip?: string[];
   width?: number;
   height?: number;
   waveform?: number[];
@@ -311,6 +312,7 @@ export const useProjectStore = create<ProjectState>()(
           width: a.width,
           height: a.height,
           waveform: a.waveform,
+          filmstrip: a.filmstrip?.slice(0, 8),
           thumbnailUrl:
             a.thumbnailUrl && a.thumbnailUrl.startsWith('data:image/') && a.thumbnailUrl.length < 90000
               ? a.thumbnailUrl
