@@ -72,7 +72,7 @@ async function deleteMediaBlob(id: string): Promise<void> {
   }
 }
 
-async function loadAllMediaBlobs(): Promise> {
+async function loadAllMediaBlobs(): Promise``> {
   const db = await openMediaDb();
   try {
     return await new Promise>((resolve, reject) => {
