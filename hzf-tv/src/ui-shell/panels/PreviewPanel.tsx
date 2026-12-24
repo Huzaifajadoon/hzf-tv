@@ -1285,7 +1285,7 @@ export function PreviewPanel() {
       const blob = await stopPromise;
       cleanup();
 
-      if (exportAbortRef.current === 'cancel') {
+if ((exportAbortRef.current as string) === 'cancel') {
         setExportState('idle');
         setExportPct(0);
         return;
