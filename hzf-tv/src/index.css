@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --hzf-bg: #0e1014;
+  --hzf-surface: #161920;
+  --hzf-surface-alt: #1f242e;
+  --hzf-border: #2c3340;
+  --hzf-text: #f2f4f8;
+  --hzf-text-muted: #9aa4b5;
+  --hzf-accent: #4f8cff;
+  --hzf-accent-2: #22c55e;
+  --hzf-playhead: #ff5c5c;
+  --hzf-radius: 10px;
+  --hzf-radius-sm: 6px;
+  --hzf-glass-blur: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Nastaliq Urdu", sans-serif;
+  background: var(--hzf-bg);
+  color: var(--hzf-text);
+}
+
+/* Bind Dockview theme tokens directly to the HZF.TV live Theme Engine */
+.hzf-dockview {
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hzf-dockview .dv-dockview,
+.hzf-dockview .dockview-theme-dark {
+  --dv-group-view-background-color: var(--hzf-surface);
+  --dv-tabs-and-actions-container-background-color: var(--hzf-surface-alt);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--hzf-surface);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--hzf-surface-alt);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--hzf-surface);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--hzf-surface-alt);
+  --dv-tab-divider-color: var(--hzf-border);
+  --dv-tabs-container-scrollbar-color: var(--hzf-border);
+  color: var(--hzf-text);
+  height: 100%;
+  width: 100%;
+}
+
+/* Tier 1 Layout Lock: block resizing splitters visually & functionally */
+.hzf-layout-locked .dv-sash {
+  pointer-events: none !important;
+  cursor: default !important;
+}
