@@ -1,4 +1,5 @@
 import {
+  Download,
   Eye,
   EyeOff,
   Lock,
@@ -14,6 +15,7 @@ import {
   Unlock,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -26,7 +28,11 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { useTimelineStore } from '../../stores/timelineStore';
+import {
+  getKeptSegments,
+  getNextKeptTime,
+  useTimelineStore,
+} from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { AspectPreset } from '../../types/studio';
 
@@ -93,6 +99,13 @@ const ASPECT_RATIOS: Record<AspectPreset, number> = {
   '4:5': 4 / 5,
 };
 
+const EXPORT_DIMS: Record<AspectPreset, { w: number; h: number }> = {
+  '16:9': { w: 1280, h: 720 },
+  '9:16': { w: 720, h: 1280 },
+  '1:1': { w: 720, h: 720 },
+  '4:5': { w: 720, h: 900 },
+};
+
 const VISUAL_LAYER_ORDER: VisualLayerKey[] = ['subtitle', 'text', 'image', 'video'];
 
 function isVisualLayer(layer: LayerKey | null): layer is VisualLayerKey {
@@ -118,10 +131,7 @@ const useLayerTransformStore = create<LayerTransformState>()(
         set((s) => ({
           transforms: {
             ...s.transforms,
-            [layer]: {
-              ...s.transforms[layer],
-              ...patch,
-            },
+            [layer]: { ...s.transforms[layer], ...patch },
           },
         })),
       resetLayer: (layer) =>
@@ -164,21 +174,11 @@ function clampRectToStage(raw: BoxRect, stageW: number, stageH: number): BoxRect
   const top = clamp(raw.top, pad, maxTop);
   const right = clamp(raw.left + raw.width, left + 20, Math.max(left + 20, stageW - pad));
   const bottom = clamp(raw.top + raw.height, top + 20, Math.max(top + 20, stageH - pad));
-  return {
-    left,
-    top,
-    width: right - left,
-    height: bottom - top,
-  };
+  return { left, top, width: right - left, height: bottom - top };
 }
 
 function isPointInBox(x: number, y: number, box: BoxRect, pad = 8): boolean {
-  return (
-    x >= box.left - pad &&
-    x <= box.left + box.width + pad &&
-    y >= box.top - pad &&
-    y <= box.top + box.height + pad
-  );
+  return x >= box.left - pad && x <= box.left + box.width + pad && y >= box.top - pad && y <= box.top + box.height + pad;
 }
 
 function isNearCorner(x: number, y: number, box: BoxRect): boolean {
@@ -190,6 +190,96 @@ function isNearCorner(x: number, y: number, box: BoxRect): boolean {
     { x: box.left + box.width, y: box.top + box.height },
   ];
   return corners.some((c) => Math.hypot(x - c.x, y - c.y) <= hitRadius);
+}
+
+function toCanvasBlend(mode: string): GlobalCompositeOperation {
+  if (mode === 'normal') return 'source-over';
+  if (mode === 'plus-lighter') return 'lighter';
+  return mode as GlobalCompositeOperation;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function waitSeek(el: HTMLMediaElement, targetTime: number): Promise<void> {
+  return new Promise((resolve) => {
+    const safeTarget = Number.isFinite(el.duration)
+      ? Math.max(0, Math.min(el.duration - 0.01, targetTime))
+      : targetTime;
+    if (Math.abs(el.currentTime - safeTarget) < 0.04) {
+      resolve();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      el.removeEventListener('seeked', onSeek);
+      resolve();
+    }, 650);
+    const onSeek = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    el.addEventListener('seeked', onSeek, { once: true });
+    try {
+      el.currentTime = safeTarget;
+    } catch {
+      window.clearTimeout(timer);
+      el.removeEventListener('seeked', onSeek);
+      resolve();
+    }
+  });
+}
+
+function pickRecorderMime(): string {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const choices = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ];
+  for (const c of choices) {
+    if (MediaRecorder.isTypeSupported(c)) return c;
+  }
+  return '';
 }
 
 export function PreviewPanel() {
@@ -204,6 +294,8 @@ export function PreviewPanel() {
 
   const preview = useTimelineStore((s) => s.layerPreview);
   const tracks = useTimelineStore((s) => s.tracks);
+  const subtitleCues = useTimelineStore((s) => s.subtitleCues);
+  const timedSubsEnabled = useTimelineStore((s) => s.timedSubsEnabled);
   const selectTrack = useTimelineStore((s) => s.selectTrack);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
@@ -214,10 +306,15 @@ export function PreviewPanel() {
   const activeImageId = useProjectStore((s) => s.activeImageId);
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
   const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
+  const hydrateLocalMedia = useProjectStore((s) => s.hydrateLocalMedia);
 
   const transforms = useLayerTransformStore((s) => s.transforms);
   const setTransform = useLayerTransformStore((s) => s.setTransform);
   const resetLayer = useLayerTransformStore((s) => s.resetLayer);
+
+  useEffect(() => {
+    void hydrateLocalMedia();
+  }, [hydrateLocalMedia]);
 
   const activeVideo = assets.find((a) => a.id === activeVideoId && a.objectUrl);
   const activeImage = assets.find((a) => a.id === activeImageId && a.objectUrl);
@@ -235,6 +332,15 @@ export function PreviewPanel() {
   const textHidden = textTrack?.hidden ?? false;
   const subtitleHidden = subtitleTrack?.hidden ?? false;
   const audioMuted = audioTrack?.muted ?? false;
+
+  const activeCue =
+    timedSubsEnabled && subtitleCues.length > 0
+      ? subtitleCues.find((c) => currentTime >= c.start && currentTime <= c.end)
+      : undefined;
+  const shownSubtitle =
+    timedSubsEnabled && subtitleCues.length > 0
+      ? activeCue?.text ?? ''
+      : preview.subtitleText;
 
   const isLayerLocked = useCallback(
     (layer: LayerKey): boolean => {
@@ -259,10 +365,10 @@ export function PreviewPanel() {
       if (layer === 'video') return videoHidden || !activeVideo;
       if (layer === 'image') return imageHidden || !activeImage;
       if (layer === 'text') return textHidden;
-      if (layer === 'subtitle') return subtitleHidden;
+      if (layer === 'subtitle') return subtitleHidden || !shownSubtitle;
       return !activeAudio;
     },
-    [videoHidden, imageHidden, textHidden, subtitleHidden, activeVideo, activeImage, activeAudio]
+    [videoHidden, imageHidden, textHidden, subtitleHidden, activeVideo, activeImage, activeAudio, shownSubtitle]
   );
 
   const [selectedLayer, setSelectedLayer] = useState<LayerKey>(
@@ -276,6 +382,11 @@ export function PreviewPanel() {
   const [videoError, setVideoError] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  const [exportState, setExportState] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
+  const [exportPct, setExportPct] = useState(0);
+  const [exportInfo, setExportInfo] = useState<{ url: string; filename: string; sizeMb: string } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
   const stageOuterRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const touchPadRef = useRef<HTMLDivElement | null>(null);
@@ -287,12 +398,11 @@ export function PreviewPanel() {
   const gestureRef = useRef<GestureState | null>(null);
   const lastTouchTimeRef = useRef(0);
   const statusTimerRef = useRef<number | null>(null);
+  const exportAbortRef = useRef<'none' | 'cancel' | 'finish'>('none');
 
   const showStatus = useCallback((msg: string) => {
     setStatusMsg(msg);
-    if (statusTimerRef.current !== null) {
-      window.clearTimeout(statusTimerRef.current);
-    }
+    if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
     statusTimerRef.current = window.setTimeout(() => {
       setStatusMsg(null);
       statusTimerRef.current = null;
@@ -301,23 +411,19 @@ export function PreviewPanel() {
 
   useEffect(() => {
     return () => {
-      if (statusTimerRef.current !== null) {
-        window.clearTimeout(statusTimerRef.current);
-      }
+      if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+      if (exportInfo?.url) URL.revokeObjectURL(exportInfo.url);
     };
-  }, []);
+  }, [exportInfo?.url]);
 
-  // Measure outer preview area and fit the EXACT aspect ratio (fixes 9:16 Reel shape on mobile!)
   useLayoutEffect(() => {
     const outer = stageOuterRef.current;
     if (!outer) return;
-
     const computeSize = () => {
       const rect = outer.getBoundingClientRect();
       const availW = Math.floor(rect.width - 6);
       const availH = Math.floor(rect.height - 6);
       if (availW <= 40 || availH <= 40) return;
-
       const ratio = ASPECT_RATIOS[preview.aspectPreset];
       let w = availW;
       let h = w / ratio;
@@ -325,14 +431,10 @@ export function PreviewPanel() {
         h = availH;
         w = h * ratio;
       }
-
       const nextW = Math.max(80, Math.round(w));
       const nextH = Math.max(80, Math.round(h));
-      setStageSize((prev) =>
-        prev && prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }
-      );
+      setStageSize((prev) => (prev && prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
     };
-
     computeSize();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => computeSize());
@@ -373,7 +475,6 @@ export function PreviewPanel() {
     [selectTrack]
   );
 
-  // If currently selected media layer gets removed, fall back cleanly
   useEffect(() => {
     if (selectedLayer === 'audio' && !activeAudio) {
       setSelectedLayer(activeVideo ? 'video' : activeImage ? 'image' : 'text');
@@ -392,7 +493,6 @@ export function PreviewPanel() {
     pickLayer,
     setTransform,
   });
-
   latestRef.current = {
     selectedLayer,
     isLayerLocked,
@@ -437,7 +537,7 @@ export function PreviewPanel() {
     transforms,
     preview.aspectPreset,
     preview.sampleText,
-    preview.subtitleText,
+    shownSubtitle,
     videoHidden,
     imageHidden,
     textHidden,
@@ -446,7 +546,6 @@ export function PreviewPanel() {
     activeImage?.objectUrl,
   ]);
 
-  // Dedicated empty touch pad sits above all media/blur elements so Android Chrome never hijacks drags
   useEffect(() => {
     const pad = touchPadRef.current;
     if (!pad) return;
@@ -456,9 +555,7 @@ export function PreviewPanel() {
       for (const layer of VISUAL_LAYER_ORDER) {
         if (ctx.isLayerHidden(layer)) continue;
         const box = ctx.getRawBox(layer);
-        if (box && isPointInBox(lx, ly, box)) {
-          return layer;
-        }
+        if (box && isPointInBox(lx, ly, box)) return layer;
       }
       return null;
     };
@@ -468,14 +565,12 @@ export function PreviewPanel() {
       const ctx = latestRef.current;
       const stageRect = pad.getBoundingClientRect();
       if (stageRect.width <= 0 || stageRect.height <= 0) return;
-
       const storeTransforms = useLayerTransformStore.getState().transforms;
       const currentSelected = isVisualLayer(ctx.selectedLayer) ? ctx.selectedLayer : null;
 
       if (points.length >= 2) {
         const target =
-          currentSelected ??
-          hitTestTopLayer(points[0].x - stageRect.left, points[0].y - stageRect.top);
+          currentSelected ?? hitTestTopLayer(points[0].x - stageRect.left, points[0].y - stageRect.top);
         if (!target) return;
         ctx.pickLayer(target);
         gestureRef.current = {
@@ -497,12 +592,7 @@ export function PreviewPanel() {
       const lx = p.x - stageRect.left;
       const ly = p.y - stageRect.top;
 
-      // 1-finger resize via any of the 4 corner handles
-      if (
-        currentSelected &&
-        !ctx.isLayerHidden(currentSelected) &&
-        !ctx.isLayerLocked(currentSelected)
-      ) {
+      if (currentSelected && !ctx.isLayerHidden(currentSelected) && !ctx.isLayerLocked(currentSelected)) {
         const raw = ctx.getRawBox(currentSelected);
         if (raw) {
           const clamped = clampRectToStage(raw, stageRect.width, stageRect.height);
@@ -548,7 +638,6 @@ export function PreviewPanel() {
       }
 
       if (!target) return;
-
       gestureRef.current = {
         mode: 'move',
         layer: target,
@@ -566,11 +655,9 @@ export function PreviewPanel() {
     const moveGesture = (points: Point[]) => {
       const gesture = gestureRef.current;
       if (!gesture || points.length === 0) return;
-
       const ctx = latestRef.current;
       const stageRect = pad.getBoundingClientRect();
       if (stageRect.width <= 0 || stageRect.height <= 0) return;
-
       if (ctx.isLayerLocked(gesture.layer) || ctx.isLayerHidden(gesture.layer)) return;
 
       if (points.length >= 2 && gesture.mode !== 'pinch') {
@@ -588,9 +675,7 @@ export function PreviewPanel() {
         const curDist = Math.hypot(lx - gesture.centerX, ly - gesture.centerY);
         const nextScale = clamp(gesture.startTransform.scale * (curDist / gesture.startDist), 0.25, 3.5);
         gesture.moved = true;
-        ctx.setTransform(gesture.layer, {
-          scale: Math.round(nextScale * 100) / 100,
-        });
+        ctx.setTransform(gesture.layer, { scale: Math.round(nextScale * 100) / 100 });
         return;
       }
 
@@ -598,23 +683,18 @@ export function PreviewPanel() {
         if (points.length < 2) return;
         const mid = getMidpoint(points[0], points[1]);
         const dist = getDistance(points[0], points[1]);
-        const dxPct = ((mid.x - gesture.startCenter.x) / stageRect.width) * 100;
-        const dyPct = ((mid.y - gesture.startCenter.y) / stageRect.height) * 100;
-
-        let nextX = clamp(gesture.startTransform.x + dxPct, -75, 75);
-        let nextY = clamp(gesture.startTransform.y + dyPct, -75, 75);
+        let nextX = clamp(gesture.startTransform.x + ((mid.x - gesture.startCenter.x) / stageRect.width) * 100, -75, 75);
+        let nextY = clamp(gesture.startTransform.y + ((mid.y - gesture.startCenter.y) / stageRect.height) * 100, -75, 75);
         const snappedH = Math.abs(nextX) < 2;
         const snappedV = Math.abs(nextY) < 2;
         if (snappedH) nextX = 0;
         if (snappedV) nextY = 0;
         setSnapX(snappedH);
         setSnapY(snappedV);
-
         const nextScale =
           gesture.startDist > 12
             ? clamp(gesture.startTransform.scale * (dist / gesture.startDist), 0.25, 3.5)
             : gesture.startTransform.scale;
-
         ctx.setTransform(gesture.layer, {
           x: Math.round(nextX * 10) / 10,
           y: Math.round(nextY * 10) / 10,
@@ -627,20 +707,14 @@ export function PreviewPanel() {
       const dy = points[0].y - gesture.startCenter.y;
       if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
       gesture.moved = true;
-
-      const dxPct = (dx / stageRect.width) * 100;
-      const dyPct = (dy / stageRect.height) * 100;
-
-      let nextX = clamp(gesture.startTransform.x + dxPct, -75, 75);
-      let nextY = clamp(gesture.startTransform.y + dyPct, -75, 75);
-
+      let nextX = clamp(gesture.startTransform.x + (dx / stageRect.width) * 100, -75, 75);
+      let nextY = clamp(gesture.startTransform.y + (dy / stageRect.height) * 100, -75, 75);
       const snappedH = Math.abs(nextX) < 2;
       const snappedV = Math.abs(nextY) < 2;
       if (snappedH) nextX = 0;
       if (snappedV) nextY = 0;
       setSnapX(snappedH);
       setSnapY(snappedV);
-
       ctx.setTransform(gesture.layer, {
         x: Math.round(nextX * 10) / 10,
         y: Math.round(nextY * 10) / 10,
@@ -649,7 +723,6 @@ export function PreviewPanel() {
 
     const endGesture = (remainingPoints: Point[]) => {
       const gesture = gestureRef.current;
-
       if (gesture && remainingPoints.length === 1 && gesture.mode === 'pinch') {
         gesture.mode = 'move';
         gesture.startTransform = { ...useLayerTransformStore.getState().transforms[gesture.layer] };
@@ -657,20 +730,15 @@ export function PreviewPanel() {
         gesture.moved = true;
         return;
       }
-
       if (remainingPoints.length > 0) return;
-
       if (gesture && gesture.mode === 'move' && !gesture.moved && gesture.startedInsideSelected) {
         const stageRect = pad.getBoundingClientRect();
         const hit = hitTestTopLayer(
           gesture.startCenter.x - stageRect.left,
           gesture.startCenter.y - stageRect.top
         );
-        if (hit && hit !== gesture.layer) {
-          latestRef.current.pickLayer(hit);
-        }
+        if (hit && hit !== gesture.layer) latestRef.current.pickLayer(hit);
       }
-
       gestureRef.current = null;
       setIsInteracting(false);
       setSnapX(false);
@@ -681,36 +749,28 @@ export function PreviewPanel() {
       lastTouchTimeRef.current = Date.now();
       if (e.cancelable) e.preventDefault();
       const pts = toPoints(e.touches);
-      if (gestureRef.current && pts.length >= 2) {
-        moveGesture(pts);
-      } else {
-        startGesture(pts);
-      }
+      if (gestureRef.current && pts.length >= 2) moveGesture(pts);
+      else startGesture(pts);
     };
-
     const onTouchMove = (e: TouchEvent) => {
       lastTouchTimeRef.current = Date.now();
       if (e.cancelable) e.preventDefault();
       moveGesture(toPoints(e.touches));
     };
-
     const onTouchEnd = (e: TouchEvent) => {
       lastTouchTimeRef.current = Date.now();
       endGesture(toPoints(e.touches));
     };
-
     const onMouseMove = (e: MouseEvent) => {
       if (!gestureRef.current) return;
       e.preventDefault();
       moveGesture([{ x: e.clientX, y: e.clientY }]);
     };
-
     const onMouseUp = () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       endGesture([]);
     };
-
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0 || Date.now() - lastTouchTimeRef.current < 500) return;
       e.preventDefault();
@@ -750,9 +810,7 @@ export function PreviewPanel() {
     const a = audioRef.current;
     if (isPlaying) {
       if (v) v.play().catch(() => {});
-      if (a && (!a.duration || currentTime < a.duration)) {
-        a.play().catch(() => {});
-      }
+      if (a && (!a.duration || currentTime < a.duration)) a.play().catch(() => {});
     } else {
       v?.pause();
       a?.pause();
@@ -765,25 +823,20 @@ export function PreviewPanel() {
     const v = videoRef.current;
     if (v && v.readyState >= 1) {
       const target = Math.min(currentTime, Number.isFinite(v.duration) ? v.duration : currentTime);
-      if (Math.abs(v.currentTime - target) > threshold) {
-        v.currentTime = target;
-      }
+      if (Math.abs(v.currentTime - target) > threshold) v.currentTime = target;
     }
-
     const a = audioRef.current;
     if (a && a.readyState >= 1) {
       const audioDur = Number.isFinite(a.duration) ? a.duration : currentTime;
-      if (currentTime >= audioDur && isPlaying && !a.paused) {
-        a.pause();
-      } else {
+      if (currentTime >= audioDur && isPlaying && !a.paused) a.pause();
+      else {
         const target = Math.min(currentTime, audioDur);
-        if (Math.abs(a.currentTime - target) > threshold) {
-          a.currentTime = target;
-        }
+        if (Math.abs(a.currentTime - target) > threshold) a.currentTime = target;
       }
     }
   }, [currentTime, isPlaying, activeVideo?.objectUrl, activeAudio?.objectUrl]);
 
+  // Playback loop honoring cut/deleted segments
   useEffect(() => {
     if (!isPlaying) return;
     let raf = 0;
@@ -791,21 +844,31 @@ export function PreviewPanel() {
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
+      const state = usePlaybackStore.getState();
+      const segs = useTimelineStore.getState().segments;
       const v = videoRef.current;
-      if (v && !v.paused && !v.ended && v.readyState >= 2) {
-        usePlaybackStore.getState().setTime(v.currentTime);
-      } else {
-        const state = usePlaybackStore.getState();
-        const next = state.currentTime + dt;
-        if (next >= state.duration) {
-          state.setTime(0);
-          if (audioRef.current) {
-            audioRef.current.currentTime = 0;
-            audioRef.current.play().catch(() => {});
-          }
-        } else {
-          state.setTime(next);
+      const raw =
+        v && !v.paused && !v.ended && v.readyState >= 2
+          ? v.currentTime
+          : state.currentTime + dt;
+      const check = getNextKeptTime(raw, state.duration, segs);
+      if (check.jumped || check.wrapped) {
+        state.setTime(check.time);
+        if (v && v.readyState >= 1) {
+          v.currentTime = Math.min(check.time, Number.isFinite(v.duration) ? v.duration : check.time);
+          if (check.wrapped) v.play().catch(() => {});
         }
+        if (audioRef.current && audioRef.current.readyState >= 1) {
+          const aDur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : check.time;
+          if (check.time < aDur) {
+            audioRef.current.currentTime = check.time;
+            audioRef.current.play().catch(() => {});
+          } else {
+            audioRef.current.pause();
+          }
+        }
+      } else {
+        state.setTime(check.time);
       }
       raf = requestAnimationFrame(tick);
     };
@@ -815,16 +878,25 @@ export function PreviewPanel() {
 
   const handleTogglePlay = () => {
     const willPlay = !isPlaying;
-    togglePlay();
     if (willPlay) {
+      const segs = useTimelineStore.getState().segments;
+      const check = getNextKeptTime(currentTime, duration, segs);
+      if (check.jumped) {
+        setTime(check.time);
+        if (videoRef.current && videoRef.current.readyState >= 1) {
+          videoRef.current.currentTime = check.time;
+        }
+        if (audioRef.current && audioRef.current.readyState >= 1) {
+          audioRef.current.currentTime = Math.min(check.time, audioRef.current.duration || check.time);
+        }
+      }
+      togglePlay();
       if (videoRef.current) videoRef.current.play().catch(() => {});
-      if (
-        audioRef.current &&
-        (!audioRef.current.duration || currentTime < audioRef.current.duration)
-      ) {
+      if (audioRef.current && (!audioRef.current.duration || currentTime < audioRef.current.duration)) {
         audioRef.current.play().catch(() => {});
       }
     } else {
+      togglePlay();
       videoRef.current?.pause();
       audioRef.current?.pause();
     }
@@ -834,6 +906,7 @@ export function PreviewPanel() {
     if (selectedLayer === 'video') {
       if (!activeVideo) return;
       setPlaying(false);
+      useTimelineStore.getState().resetCuts();
       setActiveMedia('video', null);
       setTime(0);
       setDuration(Math.max(1, activeAudio?.durationSec ?? 15));
@@ -857,8 +930,6 @@ export function PreviewPanel() {
       showStatus('Audio removed from stage (still saved in Media).');
       return;
     }
-
-    // For Title / Sub, hiding removes it cleanly and keeps it one tap away to restore
     const trackHidden = selectedLayer === 'text' ? textHidden : subtitleHidden;
     if (!trackHidden) {
       toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'hidden');
@@ -866,16 +937,388 @@ export function PreviewPanel() {
     }
   };
 
+  const handleExportVideo = async () => {
+    if (exportState === 'running') return;
+    if (typeof MediaRecorder === 'undefined') {
+      setExportError('This browser cannot save video files. Use latest Chrome.');
+      setExportState('error');
+      return;
+    }
+
+    setPlaying(false);
+    videoRef.current?.pause();
+    audioRef.current?.pause();
+    if (exportInfo?.url) URL.revokeObjectURL(exportInfo.url);
+    setExportInfo(null);
+    setExportError(null);
+    setExportPct(0);
+    setExportState('running');
+    exportAbortRef.current = 'none';
+
+    const dims = EXPORT_DIMS[preview.aspectPreset];
+    const canvas = document.createElement('canvas');
+    canvas.width = dims.w;
+    canvas.height = dims.h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      setExportError('Could not start video drawing.');
+      setExportState('error');
+      return;
+    }
+
+    const tlState = useTimelineStore.getState();
+    const tState = useLayerTransformStore.getState().transforms;
+    const keptSegs = getKeptSegments(duration, tlState.segments);
+    const totalKept = Math.max(0.5, keptSegs.reduce((sum, s) => sum + (s.end - s.start), 0));
+
+    let tempVideo: HTMLVideoElement | null = null;
+    let tempAudio: HTMLAudioElement | null = null;
+    let tempImg: HTMLImageElement | null = null;
+    let audioCtx: AudioContext | null = null;
+    let recorder: MediaRecorder | null = null;
+
+    const cleanup = () => {
+      if (tempVideo) {
+        tempVideo.pause();
+        tempVideo.removeAttribute('src');
+        tempVideo.load();
+      }
+      if (tempAudio) {
+        tempAudio.pause();
+        tempAudio.removeAttribute('src');
+        tempAudio.load();
+      }
+      if (audioCtx) {
+        void audioCtx.close().catch(() => {});
+      }
+    };
+
+    try {
+      if (activeImage?.objectUrl && !imageHidden) {
+        tempImg = new Image();
+        tempImg.src = activeImage.objectUrl;
+        await new Promise<void>((res) => {
+          const timer = window.setTimeout(() => res(), 2500);
+          if (!tempImg) {
+            window.clearTimeout(timer);
+            res();
+            return;
+          }
+          tempImg.onload = () => {
+            window.clearTimeout(timer);
+            res();
+          };
+          tempImg.onerror = () => {
+            window.clearTimeout(timer);
+            res();
+          };
+        });
+      }
+
+      if (activeVideo?.objectUrl) {
+        tempVideo = document.createElement('video');
+        tempVideo.src = activeVideo.objectUrl;
+        tempVideo.playsInline = true;
+        tempVideo.preload = 'auto';
+        tempVideo.muted = videoMuted;
+        await new Promise<void>((res, rej) => {
+          const timer = window.setTimeout(() => res(), 4000);
+          tempVideo?.addEventListener(
+            'loadeddata',
+            () => {
+              window.clearTimeout(timer);
+              res();
+            },
+            { once: true }
+          );
+          tempVideo?.addEventListener(
+            'error',
+            () => {
+              window.clearTimeout(timer);
+              rej(new Error('Could not read video for saving.'));
+            },
+            { once: true }
+          );
+        });
+      }
+
+      if (activeAudio?.objectUrl && !audioMuted) {
+        tempAudio = document.createElement('audio');
+        tempAudio.src = activeAudio.objectUrl;
+        tempAudio.preload = 'auto';
+        await new Promise<void>((res) => {
+          const timer = window.setTimeout(() => res(), 3000);
+          tempAudio?.addEventListener(
+            'loadedmetadata',
+            () => {
+              window.clearTimeout(timer);
+              res();
+            },
+            { once: true }
+          );
+          tempAudio?.addEventListener(
+            'error',
+            () => {
+              window.clearTimeout(timer);
+              res();
+            },
+            { once: true }
+          );
+        });
+      }
+
+      const canvasStream = canvas.captureStream(30);
+      const tracksOut: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+
+      const wantsAudio = Boolean((tempVideo && !videoMuted) || (tempAudio && !audioMuted));
+      if (wantsAudio) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          audioCtx = new AudioCtx();
+          await audioCtx.resume().catch(() => {});
+          const dest = audioCtx.createMediaStreamDestination();
+          if (tempVideo && !videoMuted) {
+            tempVideo.muted = false;
+            audioCtx.createMediaElementSource(tempVideo).connect(dest);
+          }
+          if (tempAudio && !audioMuted) {
+            tempAudio.muted = false;
+            audioCtx.createMediaElementSource(tempAudio).connect(dest);
+          }
+          for (const at of dest.stream.getAudioTracks()) {
+            tracksOut.push(at);
+          }
+        }
+      }
+
+      const combinedStream = new MediaStream(tracksOut);
+      const mimeType = pickRecorderMime();
+      recorder = mimeType
+        ? new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond: 3_500_000 })
+        : new MediaRecorder(combinedStream);
+
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const stopPromise = new Promise<Blob>((resolve) => {
+        if (!recorder) return;
+        recorder.onstop = () => {
+          const finalType = recorder?.mimeType || mimeType || 'video/webm';
+          resolve(new Blob(chunks, { type: finalType }));
+        };
+      });
+
+      const drawFrame = (t: number) => {
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+
+        const baseGrad = ctx.createLinearGradient(0, 0, W, H);
+        baseGrad.addColorStop(0, '#101218');
+        baseGrad.addColorStop(1, '#1F2430');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        if (tempVideo && !videoHidden && tempVideo.videoWidth > 0 && tempVideo.videoHeight > 0) {
+          const vt = tState.video;
+          const vScale = Math.max(W / tempVideo.videoWidth, H / tempVideo.videoHeight) * vt.scale;
+          const dw = tempVideo.videoWidth * vScale;
+          const dh = tempVideo.videoHeight * vScale;
+          const cx = W * (0.5 + vt.x / 100);
+          const cy = H * (0.5 + vt.y / 100);
+          ctx.save();
+          ctx.globalAlpha = ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000;
+          try {
+            ctx.globalCompositeOperation = toCanvasBlend(videoTrack?.blendMode ?? 'normal');
+          } catch {
+            ctx.globalCompositeOperation = 'source-over';
+          }
+          ctx.drawImage(tempVideo, cx - dw / 2, cy - dh / 2, dw, dh);
+          ctx.restore();
+        }
+
+        if (tempImg && !imageHidden && tempImg.naturalWidth > 0 && tempImg.naturalHeight > 0) {
+          const it = tState.image;
+          const iScale = Math.min(W / tempImg.naturalWidth, H / tempImg.naturalHeight) * it.scale;
+          const dw = tempImg.naturalWidth * iScale;
+          const dh = tempImg.naturalHeight * iScale;
+          const cx = W * (0.5 + it.x / 100);
+          const cy = H * (0.5 + it.y / 100);
+          ctx.save();
+          ctx.globalAlpha = ((imageTrack?.opacity ?? 85) * (imageTrack?.fill ?? 100)) / 10000;
+          try {
+            ctx.globalCompositeOperation = toCanvasBlend(imageTrack?.blendMode ?? 'overlay');
+          } catch {
+            ctx.globalCompositeOperation = 'source-over';
+          }
+          ctx.drawImage(tempImg, cx - dw / 2, cy - dh / 2, dw, dh);
+          ctx.restore();
+        }
+
+        if (!textHidden) {
+          const tt = tState.text;
+          const cx = W * (0.5 + tt.x / 100);
+          const cy = H * (0.5 + tt.y / 100);
+          const fontSize = Math.round(W * (preview.aspectPreset === '9:16' ? 0.088 : 0.072) * tt.scale);
+          ctx.save();
+          ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.shadowColor = 'rgba(0,0,0,0.45)';
+          ctx.shadowBlur = 18;
+          ctx.globalAlpha = (preview.opacity / 100) * (preview.fill / 100);
+          try {
+            ctx.globalCompositeOperation = toCanvasBlend(preview.blendMode);
+          } catch {
+            ctx.globalCompositeOperation = 'source-over';
+          }
+          ctx.fillText(preview.sampleText || 'BLEND ANYTHING', cx, cy);
+          ctx.restore();
+        }
+
+        if (!subtitleHidden) {
+          const subText =
+            tlState.timedSubsEnabled && tlState.subtitleCues.length > 0
+              ? tlState.subtitleCues.find((c) => t >= c.start && t <= c.end)?.text ?? ''
+              : preview.subtitleText;
+          if (subText) {
+            const st = tState.subtitle;
+            const cx = W * (0.5 + st.x / 100);
+            const cy = H * (0.5 + st.y / 100);
+            const fontSize = Math.max(16, Math.round(W * (preview.aspectPreset === '9:16' ? 0.036 : 0.028) * st.scale));
+            ctx.save();
+            ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const lines = wrapLines(ctx, subText, W * 0.78);
+            const lineH = fontSize * 1.32;
+            const maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width), fontSize * 2);
+            const padX = fontSize * 0.9;
+            const padY = fontSize * 0.55;
+            const boxW = Math.min(W * 0.9, maxLineW + padX * 2);
+            const boxH = lines.length * lineH + padY * 2;
+            drawRoundedRect(ctx, cx - boxW / 2, cy - boxH / 2, boxW, boxH, Math.round(fontSize * 0.65));
+            ctx.fillStyle = `rgba(12, 14, 20, ${preview.glassOpacity})`;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = brandLocked ? '#D4AF5A' : 'rgba(255,255,255,0.28)';
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            lines.forEach((line, idx) => {
+              const y = cy - ((lines.length - 1) * lineH) / 2 + idx * lineH;
+              ctx.fillText(line, cx, y);
+            });
+            ctx.restore();
+          }
+        }
+      };
+
+      recorder.start(250);
+      let completedSec = 0;
+
+      for (let i = 0; i < keptSegs.length; i++) {
+        if (exportAbortRef.current !== 'none') break;
+        const seg = keptSegs[i];
+        const segStart = seg.start;
+        const segEnd = seg.end;
+
+        if (i > 0 && recorder.state === 'recording') {
+          recorder.pause();
+        }
+        if (tempVideo) await waitSeek(tempVideo, segStart);
+        if (tempAudio && (!tempAudio.duration || segStart < tempAudio.duration)) {
+          await waitSeek(tempAudio, segStart);
+        }
+        if (recorder.state === 'paused') {
+          recorder.resume();
+        }
+
+        if (tempVideo) await tempVideo.play().catch(() => {});
+        if (tempAudio && (!tempAudio.duration || segStart < tempAudio.duration)) {
+          await tempAudio.play().catch(() => {});
+        }
+
+        const segClockStart = performance.now();
+        await new Promise<void>((resolve) => {
+          const step = () => {
+            if (exportAbortRef.current !== 'none') {
+              resolve();
+              return;
+            }
+            const t =
+              tempVideo && !tempVideo.ended && tempVideo.readyState >= 2
+                ? tempVideo.currentTime
+                : segStart + (performance.now() - segClockStart) / 1000;
+
+            drawFrame(t);
+            const prog = (completedSec + Math.max(0, Math.min(segEnd - segStart, t - segStart))) / totalKept;
+            setExportPct(Math.max(1, Math.min(99, Math.round(prog * 100))));
+
+            if (t >= segEnd - 0.03 || (tempVideo && tempVideo.ended)) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        });
+
+        tempVideo?.pause();
+        tempAudio?.pause();
+        completedSec += segEnd - segStart;
+      }
+
+      if (recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+      const blob = await stopPromise;
+      cleanup();
+
+      if (exportAbortRef.current === 'cancel') {
+        setExportState('idle');
+        setExportPct(0);
+        return;
+      }
+
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const filename = `hzf-tv-${Date.now()}.${ext}`;
+      const url = URL.createObjectURL(blob);
+      const sizeMb = `${(blob.size / (1024 * 1024)).toFixed(1)} MB`;
+
+      setExportInfo({ url, filename, sizeMb });
+      setExportPct(100);
+      setExportState('done');
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      cleanup();
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+      setExportError(err instanceof Error ? err.message : 'Could not save video.');
+      setExportState('error');
+    }
+  };
+
   const handleToggleHide = () => {
     if (selectedLayer === 'audio') return;
     toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'hidden');
   };
-
   const handleToggleMute = () => {
     if (selectedLayer !== 'video' && selectedLayer !== 'audio') return;
     toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'muted');
   };
-
   const handleToggleLock = () => {
     if (selectedLayer === 'subtitle' && brandLocked) {
       showStatus('Unlock the top Brand button to edit subtitles.');
@@ -883,12 +1326,6 @@ export function PreviewPanel() {
     }
     toggleTrackFlag(TRACK_ID_MAP[selectedLayer], 'locked');
   };
-
-  const stageLabel = activeVideo
-    ? activeVideo.name
-    : activeImage
-      ? activeImage.name
-      : 'Blank Canvas';
 
   const currentIsVisual = isVisualLayer(selectedLayer);
   const currentTransform = currentIsVisual ? transforms[selectedLayer] : null;
@@ -914,16 +1351,13 @@ export function PreviewPanel() {
   const imageT = transforms.image;
   const textT = transforms.text;
   const subtitleT = transforms.subtitle;
-
   const layerButtons: LayerKey[] = activeAudio
     ? ['video', 'image', 'text', 'subtitle', 'audio']
     : ['video', 'image', 'text', 'subtitle'];
-
   const badgeInside = selectionBox ? selectionBox.top < 24 : false;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 p-2">
-      {/* Hidden Audio Track Player */}
       {activeAudio?.objectUrl && (
         <audio
           ref={audioRef}
@@ -942,7 +1376,7 @@ export function PreviewPanel() {
         />
       )}
 
-      {/* Aspect switcher */}
+      {/* Aspect Switcher + Save Video Button */}
       <div className="flex shrink-0 items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1">
           {(['16:9', '9:16', '1:1', '4:5'] as AspectPreset[]).map((ratio) => (
@@ -961,18 +1395,107 @@ export function PreviewPanel() {
             </button>
           ))}
         </div>
-        <span
-          className="max-w-[140px] truncate text-[10px] sm:max-w-xs"
-          style={{ color: 'var(--hzf-text-muted)' }}
+        <button
+          type="button"
+          disabled={exportState === 'running'}
+          onClick={() => void handleExportVideo()}
+          className="inline-flex shrink-0 items-center gap-1 rounded-[var(--hzf-radius-sm)] px-2.5 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
         >
-          {stageLabel}
-        </span>
+          <Download className="h-3 w-3" />
+          Save Video
+        </button>
       </div>
 
-      {/* True-Ratio Stage Wrapper */}
+      {/* Export Progress / Result Banner */}
+      {exportState !== 'idle' && (
+        <div
+          className="flex shrink-0 flex-col gap-1.5 rounded-[var(--hzf-radius-sm)] border px-2.5 py-2 text-[11px]"
+          style={{
+            borderColor: exportState === 'error' ? '#EF4444' : 'var(--hzf-accent)',
+            backgroundColor: 'var(--hzf-surface-alt)',
+          }}
+        >
+          {exportState === 'running' && (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">Saving video... {exportPct}% (keep screen on)</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      exportAbortRef.current = 'finish';
+                    }}
+                    className="rounded border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+                    style={{ borderColor: 'var(--hzf-accent)', color: 'var(--hzf-accent)' }}
+                  >
+                    Stop & Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      exportAbortRef.current = 'cancel';
+                    }}
+                    className="rounded border px-1.5 py-0.5 text-[10px] cursor-pointer"
+                    style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)' }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/40">
+                <div
+                  className="h-full transition-all"
+                  style={{ width: `${exportPct}%`, backgroundColor: 'var(--hzf-accent)' }}
+                />
+              </div>
+            </>
+          )}
+          {exportState === 'done' && exportInfo && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold">Ready! ({exportInfo.sizeMb})</span>
+              <div className="flex items-center gap-1.5">
+                <a
+                  href={exportInfo.url}
+                  download={exportInfo.filename}
+                  className="inline-flex items-center gap-1 rounded px-2.5 py-1 text-[10px] font-bold"
+                  style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
+                >
+                  <Download className="h-3 w-3" /> Download Again
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    URL.revokeObjectURL(exportInfo.url);
+                    setExportInfo(null);
+                    setExportState('idle');
+                  }}
+                  className="rounded p-1 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+          {exportState === 'error' && (
+            <div className="flex items-center justify-between gap-2 text-red-400">
+              <span>{exportError}</span>
+              <button
+                type="button"
+                onClick={() => setExportState('idle')}
+                className="rounded p-1 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* True-Ratio Stage */}
       <div
         ref={stageOuterRef}
-        className="flex min-h-[220px] w-full flex-1 items-center justify-center overflow-hidden"
+        className="flex min-h-[200px] w-full flex-1 items-center justify-center overflow-hidden"
       >
         <div
           ref={stageRef}
@@ -994,7 +1517,6 @@ export function PreviewPanel() {
               'radial-gradient(circle at 25% 25%, #2B4B80 0%, transparent 48%), radial-gradient(circle at 75% 70%, #8E3A47 0%, transparent 50%), linear-gradient(135deg, #101218 0%, #1F2430 100%)',
           }}
         >
-          {/* Video Layer */}
           {activeVideo?.objectUrl && (
             <video
               ref={videoRef}
@@ -1014,12 +1536,14 @@ export function PreviewPanel() {
               }}
               onCanPlay={measureSelectionBox}
               onEnded={(e) => {
+                const segs = useTimelineStore.getState().segments;
+                const restart = getKeptSegments(duration, segs)[0]?.start ?? 0;
                 const el = e.currentTarget;
-                el.currentTime = 0;
-                setTime(0);
+                el.currentTime = restart;
+                setTime(restart);
                 el.play().catch(() => {});
                 if (audioRef.current) {
-                  audioRef.current.currentTime = 0;
+                  audioRef.current.currentTime = Math.min(restart, audioRef.current.duration || restart);
                   audioRef.current.play().catch(() => {});
                 }
               }}
@@ -1029,14 +1553,11 @@ export function PreviewPanel() {
                 top: `${50 + videoT.y}%`,
                 transform: `translate(-50%, -50%) scale(${videoT.scale})`,
                 mixBlendMode: videoTrack?.blendMode ?? 'normal',
-                opacity: videoHidden
-                  ? 0
-                  : ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000,
+                opacity: videoHidden ? 0 : ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000,
               }}
             />
           )}
 
-          {/* Subtle moving highlight when no real video is loaded */}
           {!activeVideo && (
             <div
               className="pointer-events-none absolute z-0 h-32 w-32 rounded-full opacity-55 blur-2xl"
@@ -1048,7 +1569,6 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* Photo Overlay Layer */}
           {activeImage?.objectUrl && !imageHidden && (
             <img
               ref={imageRef}
@@ -1068,7 +1588,6 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* Blend Title Layer */}
           {!textHidden && (
             <div
               ref={textRef}
@@ -1090,8 +1609,7 @@ export function PreviewPanel() {
             </div>
           )}
 
-          {/* Glastic Frosted-Glass Subtitle Bar */}
-          {!subtitleHidden && (
+          {!subtitleHidden && shownSubtitle && (
             <div
               ref={subtitleRef}
               className="pointer-events-none absolute z-30 w-max max-w-[88%] select-none rounded-xl border px-3 py-1.5 text-center text-[11px] font-medium text-white shadow-lg sm:text-sm"
@@ -1105,7 +1623,7 @@ export function PreviewPanel() {
                 WebkitBackdropFilter: `blur(${preview.glassBlurPx}px)`,
               }}
             >
-              {preview.subtitleText}
+              {shownSubtitle}
               {brandLocked && (
                 <span
                   className="ml-1.5 rounded px-1 py-0.5 text-[8px] font-bold"
@@ -1117,7 +1635,6 @@ export function PreviewPanel() {
             </div>
           )}
 
-          {/* Active Audio Badge */}
           {activeAudio && (
             <div
               className="pointer-events-none absolute top-2 left-2 z-40 inline-flex max-w-[80%] items-center gap-1 rounded-full border border-white/25 bg-black/60 px-2 py-0.5 text-[9px] text-white backdrop-blur-md"
@@ -1129,19 +1646,16 @@ export function PreviewPanel() {
             </div>
           )}
 
-          {/* Safe zone guide */}
           {preview.showSafeZone && (
             <div className="pointer-events-none absolute inset-3 z-40 rounded border border-dashed border-white/20" />
           )}
 
-          {/* Video Decode Fallback Warning */}
           {videoError && (
             <div className="pointer-events-none absolute inset-x-3 top-9 z-40 rounded-lg border border-red-400/50 bg-black/85 px-2.5 py-1.5 text-center text-[10px] text-red-200">
               Could not play this video format on Chrome. Try an MP4 (H.264) clip.
             </div>
           )}
 
-          {/* Dedicated Transparent Touch Pad (sits above all media/blur layers!) */}
           <div
             ref={touchPadRef}
             className="absolute inset-0 z-[45] cursor-move"
@@ -1153,7 +1667,6 @@ export function PreviewPanel() {
             }}
           />
 
-          {/* Center Snap Guides */}
           {snapX && (
             <div
               className="pointer-events-none absolute top-0 bottom-0 left-1/2 z-50 w-[2px] -translate-x-1/2"
@@ -1167,7 +1680,6 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* Unblended High-Contrast Selection Frame */}
           {currentIsVisual && selectionBox && currentTransform && (
             <div
               className="pointer-events-none absolute z-50 rounded-[4px]"
@@ -1176,9 +1688,7 @@ export function PreviewPanel() {
                 top: selectionBox.top,
                 width: selectionBox.width,
                 height: selectionBox.height,
-                border: currentLocked
-                  ? '2px dashed var(--hzf-accent)'
-                  : '2px solid var(--hzf-accent)',
+                border: currentLocked ? '2px dashed var(--hzf-accent)' : '2px solid var(--hzf-accent)',
                 boxShadow: isInteracting
                   ? '0 0 0 1px #FFFFFF, 0 0 0 2.5px rgba(0,0,0,0.9), 0 0 18px color-mix(in srgb, var(--hzf-accent) 60%, transparent)'
                   : '0 0 0 1px #FFFFFF, 0 0 0 2.5px rgba(0,0,0,0.85)',
@@ -1187,7 +1697,6 @@ export function PreviewPanel() {
                   : 'transparent',
               }}
             >
-              {/* Floating Layer Pill */}
               <div
                 className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide shadow-md"
                 style={{
@@ -1204,25 +1713,12 @@ export function PreviewPanel() {
                 </span>
               </div>
 
-              {/* 4 Corner Drag Handles */}
               {!currentLocked && (
                 <>
-                  <span
-                    className="absolute -top-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
-                    style={{ backgroundColor: 'var(--hzf-accent)' }}
-                  />
-                  <span
-                    className="absolute -top-1.5 -right-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
-                    style={{ backgroundColor: 'var(--hzf-accent)' }}
-                  />
-                  <span
-                    className="absolute -bottom-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
-                    style={{ backgroundColor: 'var(--hzf-accent)' }}
-                  />
-                  <span
-                    className="absolute -right-1.5 -bottom-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow"
-                    style={{ backgroundColor: 'var(--hzf-accent)' }}
-                  />
+                  <span className="absolute -top-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
+                  <span className="absolute -top-1.5 -right-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
+                  <span className="absolute -bottom-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
+                  <span className="absolute -right-1.5 -bottom-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
                 </>
               )}
             </div>
@@ -1230,7 +1726,6 @@ export function PreviewPanel() {
         </div>
       </div>
 
-      {/* Status Toast */}
       {statusMsg && (
         <div
           className="shrink-0 rounded-[var(--hzf-radius-sm)] border px-2 py-1 text-center text-[10px] font-medium"
@@ -1243,16 +1738,14 @@ export function PreviewPanel() {
         </div>
       )}
 
-      {/* Layer Selector + Delete / Hide / Mute / Lock / Size Bar */}
+      {/* Layer Selector + Actions + Size */}
       <div
         className="flex shrink-0 flex-col gap-1.5 rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px]"
         style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
-        {/* Row 1: Layer Picker */}
         <div className="flex items-center gap-1 overflow-x-auto">
           {layerButtons.map((layer) => {
-            const empty =
-              (layer === 'video' && !activeVideo) || (layer === 'image' && !activeImage);
+            const empty = (layer === 'video' && !activeVideo) || (layer === 'image' && !activeImage);
             const active = selectedLayer === layer;
             const locked = isLayerLocked(layer);
             const hidden =
@@ -1260,7 +1753,6 @@ export function PreviewPanel() {
               (layer === 'image' && imageHidden) ||
               (layer === 'text' && textHidden) ||
               (layer === 'subtitle' && subtitleHidden);
-
             return (
               <button
                 key={layer}
@@ -1283,7 +1775,6 @@ export function PreviewPanel() {
           })}
         </div>
 
-        {/* Row 2: Quick Layer Actions */}
         <div className="flex flex-wrap items-center gap-1">
           {selectedLayer !== 'audio' && (
             <button
@@ -1300,7 +1791,6 @@ export function PreviewPanel() {
               {currentHidden ? 'Show' : 'Hide'}
             </button>
           )}
-
           {(selectedLayer === 'video' || selectedLayer === 'audio') && (
             <button
               type="button"
@@ -1316,7 +1806,6 @@ export function PreviewPanel() {
               {currentMuted ? 'Unmute' : 'Mute'}
             </button>
           )}
-
           <button
             type="button"
             onClick={handleToggleLock}
@@ -1330,23 +1819,17 @@ export function PreviewPanel() {
             {currentLocked ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
             {currentLocked ? 'Unlock' : 'Lock'}
           </button>
-
           {currentIsVisual && (
             <button
               type="button"
               disabled={currentLocked}
               onClick={() => resetLayer(selectedLayer)}
               className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer disabled:opacity-40"
-              style={{
-                borderColor: 'var(--hzf-border)',
-                color: 'var(--hzf-text-muted)',
-                backgroundColor: 'var(--hzf-bg)',
-              }}
+              style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)', backgroundColor: 'var(--hzf-bg)' }}
             >
               <RotateCcw className="h-3 w-3" /> Reset
             </button>
           )}
-
           <button
             type="button"
             disabled={!canDelete}
@@ -1362,14 +1845,13 @@ export function PreviewPanel() {
           </button>
         </div>
 
-        {/* Row 3: Size Slider for Visual Layers */}
         {currentIsVisual && currentTransform && (
           <div className="flex items-center gap-2">
             {currentLocked ? (
               <span className="text-[10px]" style={{ color: 'var(--hzf-accent)' }}>
                 {LAYER_LABELS[selectedLayer]} is locked — tap Unlock above to drag or resize.
               </span>
-            ) : isLayerHidden(selectedLayer) ? (
+            ) : currentHidden ? (
               <span className="text-[10px]" style={{ color: '#F59E0B' }}>
                 {LAYER_LABELS[selectedLayer]} is hidden — tap Show above to bring it back.
               </span>
@@ -1384,7 +1866,6 @@ export function PreviewPanel() {
                   }
                   className="rounded border p-0.5 cursor-pointer"
                   style={{ borderColor: 'var(--hzf-border)' }}
-                  aria-label="Shrink selected layer"
                 >
                   <Minus className="h-3 w-3" />
                 </button>
@@ -1396,7 +1877,6 @@ export function PreviewPanel() {
                   value={currentTransform.scale}
                   onChange={(e) => setTransform(selectedLayer, { scale: Number(e.target.value) })}
                   className="flex-1 accent-[var(--hzf-accent)]"
-                  aria-label="Selected layer size"
                 />
                 <button
                   type="button"
@@ -1407,7 +1887,6 @@ export function PreviewPanel() {
                   }
                   className="rounded border p-0.5 cursor-pointer"
                   style={{ borderColor: 'var(--hzf-border)' }}
-                  aria-label="Enlarge selected layer"
                 >
                   <Plus className="h-3 w-3" />
                 </button>
@@ -1433,7 +1912,6 @@ export function PreviewPanel() {
             type="button"
             onClick={() => stepFrame(-1)}
             className="rounded p-1 hover:opacity-80 cursor-pointer"
-            title="Step back 1 frame"
           >
             <SkipBack className="h-3.5 w-3.5" />
           </button>
@@ -1442,19 +1920,13 @@ export function PreviewPanel() {
             onClick={handleTogglePlay}
             className="inline-flex h-7 w-7 items-center justify-center rounded-full cursor-pointer"
             style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
-            title={isPlaying ? 'Pause' : 'Play'}
           >
-            {isPlaying ? (
-              <Pause className="h-3.5 w-3.5" />
-            ) : (
-              <Play className="h-3.5 w-3.5 translate-x-[1px]" />
-            )}
+            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[1px]" />}
           </button>
           <button
             type="button"
             onClick={() => stepFrame(1)}
             className="rounded p-1 hover:opacity-80 cursor-pointer"
-            title="Step forward 1 frame"
           >
             <SkipForward className="h-3.5 w-3.5" />
           </button>
@@ -1468,7 +1940,6 @@ export function PreviewPanel() {
           value={currentTime}
           onChange={(e) => setTime(Number(e.target.value))}
           className="flex-1 accent-[var(--hzf-playhead)]"
-          aria-label="Preview scrubber"
         />
 
         <span
