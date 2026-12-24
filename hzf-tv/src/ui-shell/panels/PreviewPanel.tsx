@@ -10,7 +10,13 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react';
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { usePlaybackStore } from '../../stores/playbackStore';
@@ -25,6 +31,30 @@ interface LayerTransform {
   x: number;
   y: number;
   scale: number;
+}
+
+interface BoxRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface GestureState {
+  mode: 'move' | 'resize' | 'pinch';
+  layer: LayerKey;
+  startTransform: LayerTransform;
+  startCenter: Point;
+  startDist: number;
+  centerX: number;
+  centerY: number;
+  startedInsideSelected: boolean;
+  moved: boolean;
 }
 
 const DEFAULT_TRANSFORMS: Record<LayerKey, LayerTransform> = {
@@ -47,6 +77,8 @@ const LAYER_LABELS: Record<LayerKey, string> = {
   text: 'Title',
   subtitle: 'Sub',
 };
+
+const LAYER_ORDER: LayerKey[] = ['subtitle', 'text', 'image', 'video'];
 
 interface LayerTransformState {
   transforms: Record<LayerKey, LayerTransform>;
@@ -102,33 +134,60 @@ const ASPECT_CLASSES: Record<AspectPreset, string> = {
   '4:5': 'aspect-[4/5] max-h-[380px]',
 };
 
-interface GestureState {
-  layer: LayerKey;
-  startTransform: LayerTransform;
-  startCenter: { x: number; y: number };
-  startDist: number;
-  pointerCount: number;
-}
-
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
-function getPointerMetrics(map: Map<number, { x: number; y: number }>) {
-  const pts = Array.from(map.values());
-  if (pts.length === 0) {
-    return { center: { x: 0, y: 0 }, dist: 0, count: 0 };
+function getMidpoint(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+function getDistance(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function toPoints(touches: TouchList): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i < touches.length; i++) {
+    out.push({ x: touches[i].clientX, y: touches[i].clientY });
   }
-  if (pts.length === 1) {
-    return { center: { x: pts[0].x, y: pts[0].y }, dist: 0, count: 1 };
-  }
-  const p1 = pts[0];
-  const p2 = pts[1];
+  return out;
+}
+
+function clampRectToStage(raw: BoxRect, stageW: number, stageH: number): BoxRect {
+  const pad = 3;
+  const maxLeft = Math.max(pad, stageW - pad - 20);
+  const maxTop = Math.max(pad, stageH - pad - 20);
+  const left = clamp(raw.left, pad, maxLeft);
+  const top = clamp(raw.top, pad, maxTop);
+  const right = clamp(raw.left + raw.width, left + 20, Math.max(left + 20, stageW - pad));
+  const bottom = clamp(raw.top + raw.height, top + 20, Math.max(top + 20, stageH - pad));
   return {
-    center: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
-    dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
-    count: pts.length,
+    left,
+    top,
+    width: right - left,
+    height: bottom - top,
   };
+}
+
+function isPointInBox(x: number, y: number, box: BoxRect, pad = 6): boolean {
+  return (
+    x >= box.left - pad &&
+    x <= box.left + box.width + pad &&
+    y >= box.top - pad &&
+    y <= box.top + box.height + pad
+  );
+}
+
+function isNearCorner(x: number, y: number, box: BoxRect): boolean {
+  const hitRadius = box.width < 56 || box.height < 56 ? 12 : 26;
+  const corners: Point[] = [
+    { x: box.left, y: box.top },
+    { x: box.left + box.width, y: box.top },
+    { x: box.left, y: box.top + box.height },
+    { x: box.left + box.width, y: box.top + box.height },
+  ];
+  return corners.some((c) => Math.hypot(x - c.x, y - c.y) <= hitRadius);
 }
 
 export function PreviewPanel() {
@@ -172,23 +231,31 @@ export function PreviewPanel() {
   const subtitleHidden = subtitleTrack?.hidden ?? false;
   const audioMuted = audioTrack?.muted ?? false;
 
-  const isLayerLocked = (layer: LayerKey): boolean => {
-    if (layer === 'video') return videoTrack?.locked ?? false;
-    if (layer === 'image') return imageTrack?.locked ?? false;
-    if (layer === 'text') return textTrack?.locked ?? false;
-    return (subtitleTrack?.locked ?? false) || brandLocked;
-  };
+  const isLayerLocked = useCallback(
+    (layer: LayerKey): boolean => {
+      if (layer === 'video') return videoTrack?.locked ?? false;
+      if (layer === 'image') return imageTrack?.locked ?? false;
+      if (layer === 'text') return textTrack?.locked ?? false;
+      return (subtitleTrack?.locked ?? false) || brandLocked;
+    },
+    [videoTrack?.locked, imageTrack?.locked, textTrack?.locked, subtitleTrack?.locked, brandLocked]
+  );
 
-  const isLayerHidden = (layer: LayerKey): boolean => {
-    if (layer === 'video') return videoHidden || !activeVideo;
-    if (layer === 'image') return imageHidden || !activeImage;
-    if (layer === 'text') return textHidden;
-    return subtitleHidden;
-  };
+  const isLayerHidden = useCallback(
+    (layer: LayerKey): boolean => {
+      if (layer === 'video') return videoHidden || !activeVideo;
+      if (layer === 'image') return imageHidden || !activeImage;
+      if (layer === 'text') return textHidden;
+      return subtitleHidden;
+    },
+    [videoHidden, imageHidden, textHidden, subtitleHidden, activeVideo, activeImage]
+  );
 
   const [selectedLayer, setSelectedLayer] = useState<LayerKey | null>(
     activeImage ? 'image' : 'text'
   );
+  const [selectionBox, setSelectionBox] = useState<BoxRect | null>(null);
+  const [isInteracting, setIsInteracting] = useState(false);
   const [snapX, setSnapX] = useState(false);
   const [snapY, setSnapY] = useState(false);
   const [videoError, setVideoError] = useState(false);
@@ -196,9 +263,405 @@ export function PreviewPanel() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const pointersRef = useRef>(new Map());
-  const pendingLayerRef = useRef<LayerKey | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const textRef = useRef<HTMLDivElement | null>(null);
+  const subtitleRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<GestureState | null>(null);
+  const lastTouchTimeRef = useRef(0);
+
+  const getLayerElement = useCallback((layer: LayerKey): HTMLElement | null => {
+    if (layer === 'video') return videoRef.current;
+    if (layer === 'image') return imageRef.current;
+    if (layer === 'text') return textRef.current;
+    return subtitleRef.current;
+  }, []);
+
+  const getRawBox = useCallback(
+    (layer: LayerKey): BoxRect | null => {
+      const stage = stageRef.current;
+      const el = getLayerElement(layer);
+      if (!stage || !el) return null;
+      const stageRect = stage.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      if (elRect.width <= 0 || elRect.height <= 0) return null;
+      return {
+        left: elRect.left - stageRect.left,
+        top: elRect.top - stageRect.top,
+        width: elRect.width,
+        height: elRect.height,
+      };
+    },
+    [getLayerElement]
+  );
+
+  const pickLayer = useCallback(
+    (layer: LayerKey) => {
+      setSelectedLayer(layer);
+      selectTrack(TRACK_ID_MAP[layer]);
+    },
+    [selectTrack]
+  );
+
+  // Keep latest state accessible inside native touch/mouse listeners without tearing them down mid-drag
+  const latestRef = useRef({
+    selectedLayer,
+    isLayerLocked,
+    isLayerHidden,
+    getRawBox,
+    pickLayer,
+    setTransform,
+  });
+
+  latestRef.current = {
+    selectedLayer,
+    isLayerLocked,
+    isLayerHidden,
+    getRawBox,
+    pickLayer,
+    setTransform,
+  };
+
+  const measureSelectionBox = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage || !selectedLayer || isLayerHidden(selectedLayer)) {
+      setSelectionBox(null);
+      return;
+    }
+    const raw = getRawBox(selectedLayer);
+    if (!raw) {
+      setSelectionBox(null);
+      return;
+    }
+    const stageRect = stage.getBoundingClientRect();
+    const next = clampRectToStage(raw, stageRect.width, stageRect.height);
+    setSelectionBox((prev) => {
+      if (
+        prev &&
+        Math.abs(prev.left - next.left) < 0.5 &&
+        Math.abs(prev.top - next.top) < 0.5 &&
+        Math.abs(prev.width - next.width) < 0.5 &&
+        Math.abs(prev.height - next.height) < 0.5
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [selectedLayer, isLayerHidden, getRawBox]);
+
+  useLayoutEffect(() => {
+    measureSelectionBox();
+  }, [
+    measureSelectionBox,
+    transforms,
+    preview.aspectPreset,
+    preview.sampleText,
+    preview.subtitleText,
+    videoHidden,
+    imageHidden,
+    textHidden,
+    subtitleHidden,
+    activeVideo?.objectUrl,
+    activeImage?.objectUrl,
+  ]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measureSelectionBox());
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, [measureSelectionBox]);
+
+  // Bulletproof native touch (Android Chrome / iOS) + window mouse drag/resize/pinch handlers
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const hitTestTopLayer = (lx: number, ly: number): LayerKey | null => {
+      const ctx = latestRef.current;
+      for (const layer of LAYER_ORDER) {
+        if (ctx.isLayerHidden(layer)) continue;
+        const box = ctx.getRawBox(layer);
+        if (box && isPointInBox(lx, ly, box)) {
+          return layer;
+        }
+      }
+      return null;
+    };
+
+    const startGesture = (points: Point[]) => {
+      if (points.length === 0) return;
+      const ctx = latestRef.current;
+      const stageRect = stage.getBoundingClientRect();
+      if (stageRect.width <= 0 || stageRect.height <= 0) return;
+
+      const storeTransforms = useLayerTransformStore.getState().transforms;
+
+      // Two-finger pinch anywhere on stage
+      if (points.length >= 2) {
+        const target = ctx.selectedLayer ?? hitTestTopLayer(points[0].x - stageRect.left, points[0].y - stageRect.top);
+        if (!target) return;
+        ctx.pickLayer(target);
+        gestureRef.current = {
+          mode: 'pinch',
+          layer: target,
+          startTransform: { ...storeTransforms[target] },
+          startCenter: getMidpoint(points[0], points[1]),
+          startDist: Math.max(12, getDistance(points[0], points[1])),
+          centerX: 0,
+          centerY: 0,
+          startedInsideSelected: true,
+          moved: true,
+        };
+        setIsInteracting(true);
+        return;
+      }
+
+      const p = points[0];
+      const lx = p.x - stageRect.left;
+      const ly = p.y - stageRect.top;
+      const currentSelected = ctx.selectedLayer;
+
+      // Check 1-finger corner resize handle on currently selected layer first
+      if (currentSelected && !ctx.isLayerHidden(currentSelected) && !ctx.isLayerLocked(currentSelected)) {
+        const raw = ctx.getRawBox(currentSelected);
+        if (raw) {
+          const clamped = clampRectToStage(raw, stageRect.width, stageRect.height);
+          if (isNearCorner(lx, ly, clamped)) {
+            const centerX = raw.left + raw.width / 2;
+            const centerY = raw.top + raw.height / 2;
+            gestureRef.current = {
+              mode: 'resize',
+              layer: currentSelected,
+              startTransform: { ...storeTransforms[currentSelected] },
+              startCenter: p,
+              startDist: Math.max(16, Math.hypot(lx - centerX, ly - centerY)),
+              centerX,
+              centerY,
+              startedInsideSelected: true,
+              moved: true,
+            };
+            setIsInteracting(true);
+            return;
+          }
+        }
+      }
+
+      // Check whether the user grabbed inside the already-selected layer box
+      let target: LayerKey | null = null;
+      let startedInsideSelected = false;
+
+      if (currentSelected && !ctx.isLayerHidden(currentSelected)) {
+        const raw = ctx.getRawBox(currentSelected);
+        if (raw && isPointInBox(lx, ly, raw)) {
+          target = currentSelected;
+          startedInsideSelected = true;
+        }
+      }
+
+      // Otherwise hit-test topmost visible layer, or fall back to keeping selectedLayer movable from empty area
+      if (!target) {
+        const hit = hitTestTopLayer(lx, ly);
+        if (hit) {
+          target = hit;
+          ctx.pickLayer(hit);
+        } else if (currentSelected && !ctx.isLayerHidden(currentSelected)) {
+          target = currentSelected;
+        }
+      }
+
+      if (!target) return;
+
+      gestureRef.current = {
+        mode: 'move',
+        layer: target,
+        startTransform: { ...storeTransforms[target] },
+        startCenter: p,
+        startDist: 0,
+        centerX: 0,
+        centerY: 0,
+        startedInsideSelected,
+        moved: false,
+      };
+      setIsInteracting(true);
+    };
+
+    const moveGesture = (points: Point[]) => {
+      const gesture = gestureRef.current;
+      if (!gesture || points.length === 0) return;
+
+      const ctx = latestRef.current;
+      const stageRect = stage.getBoundingClientRect();
+      if (stageRect.width <= 0 || stageRect.height <= 0) return;
+
+      if (ctx.isLayerLocked(gesture.layer) || ctx.isLayerHidden(gesture.layer)) return;
+
+      // Transition seamlessly into pinch when a second finger touches down
+      if (points.length >= 2 && gesture.mode !== 'pinch') {
+        gesture.mode = 'pinch';
+        gesture.startTransform = { ...useLayerTransformStore.getState().transforms[gesture.layer] };
+        gesture.startCenter = getMidpoint(points[0], points[1]);
+        gesture.startDist = Math.max(12, getDistance(points[0], points[1]));
+        gesture.moved = true;
+        return;
+      }
+
+      if (gesture.mode === 'resize') {
+        const lx = points[0].x - stageRect.left;
+        const ly = points[0].y - stageRect.top;
+        const curDist = Math.hypot(lx - gesture.centerX, ly - gesture.centerY);
+        const nextScale = clamp(gesture.startTransform.scale * (curDist / gesture.startDist), 0.25, 3.5);
+        gesture.moved = true;
+        ctx.setTransform(gesture.layer, {
+          scale: Math.round(nextScale * 100) / 100,
+        });
+        return;
+      }
+
+      if (gesture.mode === 'pinch') {
+        if (points.length < 2) return;
+        const mid = getMidpoint(points[0], points[1]);
+        const dist = getDistance(points[0], points[1]);
+        const dxPct = ((mid.x - gesture.startCenter.x) / stageRect.width) * 100;
+        const dyPct = ((mid.y - gesture.startCenter.y) / stageRect.height) * 100;
+
+        let nextX = clamp(gesture.startTransform.x + dxPct, -75, 75);
+        let nextY = clamp(gesture.startTransform.y + dyPct, -75, 75);
+        const snappedH = Math.abs(nextX) < 2;
+        const snappedV = Math.abs(nextY) < 2;
+        if (snappedH) nextX = 0;
+        if (snappedV) nextY = 0;
+        setSnapX(snappedH);
+        setSnapY(snappedV);
+
+        const nextScale =
+          gesture.startDist > 12
+            ? clamp(gesture.startTransform.scale * (dist / gesture.startDist), 0.25, 3.5)
+            : gesture.startTransform.scale;
+
+        ctx.setTransform(gesture.layer, {
+          x: Math.round(nextX * 10) / 10,
+          y: Math.round(nextY * 10) / 10,
+          scale: Math.round(nextScale * 100) / 100,
+        });
+        return;
+      }
+
+      // Single-finger / mouse move
+      const dx = points[0].x - gesture.startCenter.x;
+      const dy = points[0].y - gesture.startCenter.y;
+      if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
+      gesture.moved = true;
+
+      const dxPct = (dx / stageRect.width) * 100;
+      const dyPct = (dy / stageRect.height) * 100;
+
+      let nextX = clamp(gesture.startTransform.x + dxPct, -75, 75);
+      let nextY = clamp(gesture.startTransform.y + dyPct, -75, 75);
+
+      const snappedH = Math.abs(nextX) < 2;
+      const snappedV = Math.abs(nextY) < 2;
+      if (snappedH) nextX = 0;
+      if (snappedV) nextY = 0;
+      setSnapX(snappedH);
+      setSnapY(snappedV);
+
+      ctx.setTransform(gesture.layer, {
+        x: Math.round(nextX * 10) / 10,
+        y: Math.round(nextY * 10) / 10,
+      });
+    };
+
+    const endGesture = (remainingPoints: Point[]) => {
+      const gesture = gestureRef.current;
+
+      // Downgrade pinch back to move smoothly if one finger lifts
+      if (gesture && remainingPoints.length === 1 && gesture.mode === 'pinch') {
+        gesture.mode = 'move';
+        gesture.startTransform = { ...useLayerTransformStore.getState().transforms[gesture.layer] };
+        gesture.startCenter = remainingPoints[0];
+        gesture.moved = true;
+        return;
+      }
+
+      if (remainingPoints.length > 0) return;
+
+      // Quick tap inside selected box selects a smaller foreground layer sitting under the finger
+      if (gesture && gesture.mode === 'move' && !gesture.moved && gesture.startedInsideSelected) {
+        const stageRect = stage.getBoundingClientRect();
+        const hit = hitTestTopLayer(
+          gesture.startCenter.x - stageRect.left,
+          gesture.startCenter.y - stageRect.top
+        );
+        if (hit && hit !== gesture.layer) {
+          latestRef.current.pickLayer(hit);
+        }
+      }
+
+      gestureRef.current = null;
+      setIsInteracting(false);
+      setSnapX(false);
+      setSnapY(false);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      lastTouchTimeRef.current = Date.now();
+      e.preventDefault();
+      const pts = toPoints(e.touches);
+      if (gestureRef.current && pts.length >= 2) {
+        moveGesture(pts);
+      } else {
+        startGesture(pts);
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      lastTouchTimeRef.current = Date.now();
+      e.preventDefault();
+      moveGesture(toPoints(e.touches));
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      lastTouchTimeRef.current = Date.now();
+      endGesture(toPoints(e.touches));
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!gestureRef.current) return;
+      e.preventDefault();
+      moveGesture([{ x: e.clientX, y: e.clientY }]);
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      endGesture([]);
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || Date.now() - lastTouchTimeRef.current < 500) return;
+      e.preventDefault();
+      startGesture([{ x: e.clientX, y: e.clientY }]);
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    };
+
+    stage.addEventListener('touchstart', onTouchStart, { passive: false });
+    stage.addEventListener('touchmove', onTouchMove, { passive: false });
+    stage.addEventListener('touchend', onTouchEnd);
+    stage.addEventListener('touchcancel', onTouchEnd);
+    stage.addEventListener('mousedown', onMouseDown);
+
+    return () => {
+      stage.removeEventListener('touchstart', onTouchStart);
+      stage.removeEventListener('touchmove', onTouchMove);
+      stage.removeEventListener('touchend', onTouchEnd);
+      stage.removeEventListener('touchcancel', onTouchEnd);
+      stage.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, []);
 
   useEffect(() => {
     setVideoError(false);
@@ -295,120 +758,6 @@ export function PreviewPanel() {
     }
   };
 
-  const pickLayer = (layer: LayerKey) => {
-    setSelectedLayer(layer);
-    selectTrack(TRACK_ID_MAP[layer]);
-  };
-
-  const handleLayerPointerDown = (layer: LayerKey) => {
-    if (pointersRef.current.size === 0) {
-      pendingLayerRef.current = layer;
-      pickLayer(layer);
-    }
-  };
-
-  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    try {
-      stage.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore browsers that reject capture for canceled pointers
-    }
-
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    const layer = pendingLayerRef.current ?? selectedLayer;
-    pendingLayerRef.current = null;
-    if (!layer) return;
-
-    const metrics = getPointerMetrics(pointersRef.current);
-    gestureRef.current = {
-      layer,
-      startTransform: { ...useLayerTransformStore.getState().transforms[layer] },
-      startCenter: metrics.center,
-      startDist: metrics.dist,
-      pointerCount: metrics.count,
-    };
-  };
-
-  const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!pointersRef.current.has(e.pointerId)) return;
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    const gesture = gestureRef.current;
-    const stage = stageRef.current;
-    if (!gesture || !stage) return;
-
-    if (isLayerLocked(gesture.layer) || isLayerHidden(gesture.layer)) return;
-
-    const rect = stage.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const metrics = getPointerMetrics(pointersRef.current);
-    if (metrics.count !== gesture.pointerCount) {
-      gesture.startTransform = { ...useLayerTransformStore.getState().transforms[gesture.layer] };
-      gesture.startCenter = metrics.center;
-      gesture.startDist = metrics.dist;
-      gesture.pointerCount = metrics.count;
-      return;
-    }
-
-    const dxPct = ((metrics.center.x - gesture.startCenter.x) / rect.width) * 100;
-    const dyPct = ((metrics.center.y - gesture.startCenter.y) / rect.height) * 100;
-
-    let nextX = clamp(gesture.startTransform.x + dxPct, -65, 65);
-    let nextY = clamp(gesture.startTransform.y + dyPct, -65, 65);
-
-    const snappedH = Math.abs(nextX) < 2;
-    const snappedV = Math.abs(nextY) < 2;
-    if (snappedH) nextX = 0;
-    if (snappedV) nextY = 0;
-    setSnapX(snappedH);
-    setSnapY(snappedV);
-
-    let nextScale = gesture.startTransform.scale;
-    if (metrics.count >= 2 && gesture.startDist > 12) {
-      nextScale = clamp(gesture.startTransform.scale * (metrics.dist / gesture.startDist), 0.25, 3.5);
-    }
-
-    setTransform(gesture.layer, {
-      x: Math.round(nextX * 10) / 10,
-      y: Math.round(nextY * 10) / 10,
-      scale: Math.round(nextScale * 100) / 100,
-    });
-  };
-
-  const handleStagePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
-    pointersRef.current.delete(e.pointerId);
-
-    const stage = stageRef.current;
-    if (stage) {
-      try {
-        if (stage.hasPointerCapture(e.pointerId)) {
-          stage.releasePointerCapture(e.pointerId);
-        }
-      } catch {
-        // Ignore capture release errors
-      }
-    }
-
-    if (pointersRef.current.size === 0) {
-      gestureRef.current = null;
-      setSnapX(false);
-      setSnapY(false);
-    } else if (gestureRef.current) {
-      const metrics = getPointerMetrics(pointersRef.current);
-      gestureRef.current.startTransform = {
-        ...useLayerTransformStore.getState().transforms[gestureRef.current.layer],
-      };
-      gestureRef.current.startCenter = metrics.center;
-      gestureRef.current.startDist = metrics.dist;
-      gestureRef.current.pointerCount = metrics.count;
-    }
-  };
-
   const stageLabel = activeVideo
     ? activeVideo.name
     : activeImage
@@ -424,6 +773,7 @@ export function PreviewPanel() {
   const subtitleT = transforms.subtitle;
 
   const layerButtons: LayerKey[] = ['video', 'image', 'text', 'subtitle'];
+  const badgeInside = selectionBox ? selectionBox.top < 24 : false;
 
   return (
     <div className="flex h-full flex-col justify-between gap-2 p-3">
@@ -477,13 +827,15 @@ export function PreviewPanel() {
       <div className="flex flex-1 items-center justify-center overflow-hidden">
         <div
           ref={stageRef}
-          onPointerDown={handleStagePointerDown}
-          onPointerMove={handleStagePointerMove}
-          onPointerUp={handleStagePointerEnd}
-          onPointerCancel={handleStagePointerEnd}
-          className={`relative flex w-full items-center justify-center overflow-hidden rounded-[var(--hzf-radius)] border select-none ${ASPECT_CLASSES[preview.aspectPreset]}`}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`relative flex w-full cursor-move items-center justify-center overflow-hidden rounded-[var(--hzf-radius)] border select-none ${ASPECT_CLASSES[preview.aspectPreset]}`}
           style={{
+            isolation: 'isolate',
             touchAction: 'none',
+            overscrollBehavior: 'contain',
+            userSelect: 'none',
+            WebkitUserSelect: 'none',
+            WebkitTouchCallout: 'none',
             borderColor: 'var(--hzf-border)',
             background:
               'radial-gradient(circle at 25% 25%, #2B4B80 0%, transparent 48%), radial-gradient(circle at 75% 70%, #8E3A47 0%, transparent 50%), linear-gradient(135deg, #101218 0%, #1F2430 100%)',
@@ -498,7 +850,6 @@ export function PreviewPanel() {
               preload="auto"
               muted={videoMuted}
               draggable={false}
-              onPointerDown={() => handleLayerPointerDown('video')}
               onError={() => setVideoError(true)}
               onLoadedMetadata={(e) => {
                 const el = e.currentTarget;
@@ -506,6 +857,7 @@ export function PreviewPanel() {
                   setDuration(Math.max(1, el.duration));
                   el.currentTime = Math.min(usePlaybackStore.getState().currentTime, el.duration);
                 }
+                measureSelectionBox();
               }}
               onEnded={(e) => {
                 const el = e.currentTarget;
@@ -517,7 +869,7 @@ export function PreviewPanel() {
                   audioRef.current.play().catch(() => {});
                 }
               }}
-              className="absolute z-0 h-full w-full cursor-move object-cover"
+              className="pointer-events-none absolute z-0 h-full w-full select-none object-cover"
               style={{
                 left: `${50 + videoT.x}%`,
                 top: `${50 + videoT.y}%`,
@@ -526,8 +878,6 @@ export function PreviewPanel() {
                 opacity: videoHidden
                   ? 0
                   : ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000,
-                outline: selectedLayer === 'video' ? '2px dashed var(--hzf-accent)' : undefined,
-                outlineOffset: '-3px',
               }}
             />
           )}
@@ -544,22 +894,22 @@ export function PreviewPanel() {
             />
           )}
 
-          {/* Real Image Overlay Layer */}
+          {/* Real Image Overlay Layer (tight bounding box around image pixels) */}
           {activeImage?.objectUrl && !imageHidden && (
             <img
+              ref={imageRef}
               src={activeImage.objectUrl}
               alt={activeImage.name}
               draggable={false}
-              onPointerDown={() => handleLayerPointerDown('image')}
-              className="absolute z-10 h-full w-full cursor-move object-contain"
+              onLoad={measureSelectionBox}
+              className="pointer-events-none absolute z-10 h-auto max-h-full w-auto max-w-full select-none object-contain"
               style={{
                 left: `${50 + imageT.x}%`,
                 top: `${50 + imageT.y}%`,
                 transform: `translate(-50%, -50%) scale(${imageT.scale})`,
                 mixBlendMode: imageTrack?.blendMode ?? 'overlay',
                 opacity: ((imageTrack?.opacity ?? 85) * (imageTrack?.fill ?? 100)) / 10000,
-                outline: selectedLayer === 'image' ? '2px dashed var(--hzf-accent)' : undefined,
-                outlineOffset: '-2px',
+                WebkitTouchCallout: 'none',
               }}
             />
           )}
@@ -585,28 +935,14 @@ export function PreviewPanel() {
 
           {/* Safe zone guide */}
           {preview.showSafeZone && (
-            <div className="pointer-events-none absolute inset-4 z-40 rounded border border-dashed border-white/25" />
-          )}
-
-          {/* Center Snap Guides */}
-          {snapX && (
-            <div
-              className="pointer-events-none absolute top-0 bottom-0 left-1/2 z-40 w-[1.5px] -translate-x-1/2 opacity-80"
-              style={{ backgroundColor: 'var(--hzf-accent)' }}
-            />
-          )}
-          {snapY && (
-            <div
-              className="pointer-events-none absolute right-0 left-0 top-1/2 z-40 h-[1.5px] -translate-y-1/2 opacity-80"
-              style={{ backgroundColor: 'var(--hzf-accent)' }}
-            />
+            <div className="pointer-events-none absolute inset-4 z-40 rounded border border-dashed border-white/20" />
           )}
 
           {/* Universal Blend Text Layer */}
           {!textHidden && (
             <div
-              onPointerDown={() => handleLayerPointerDown('text')}
-              className="absolute z-20 w-max max-w-[92%] cursor-move px-2 py-1 text-center font-black tracking-tight text-white"
+              ref={textRef}
+              className="pointer-events-none absolute z-20 w-max max-w-[92%] select-none px-2 py-1 text-center font-black tracking-tight text-white"
               style={{
                 left: `${50 + textT.x}%`,
                 top: `${50 + textT.y}%`,
@@ -618,8 +954,6 @@ export function PreviewPanel() {
                 mixBlendMode: preview.blendMode,
                 opacity: (preview.opacity / 100) * (preview.fill / 100),
                 textShadow: '0 2px 24px rgba(0,0,0,0.45)',
-                outline: selectedLayer === 'text' ? '2px dashed var(--hzf-accent)' : undefined,
-                outlineOffset: '4px',
               }}
             >
               {preview.sampleText || 'BLEND ANYTHING'}
@@ -629,21 +963,16 @@ export function PreviewPanel() {
           {/* Glastic Frosted-Glass Subtitle Bar */}
           {!subtitleHidden && (
             <div
-              onPointerDown={() => handleLayerPointerDown('subtitle')}
-              className="absolute z-30 w-max max-w-[88%] cursor-move rounded-xl border px-3.5 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm"
+              ref={subtitleRef}
+              className="pointer-events-none absolute z-30 w-max max-w-[88%] select-none rounded-xl border px-3.5 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm"
               style={{
                 left: `${50 + subtitleT.x}%`,
                 top: `${50 + subtitleT.y}%`,
                 transform: `translate(-50%, -50%) scale(${subtitleT.scale})`,
-                borderColor:
-                  selectedLayer === 'subtitle' || brandLocked
-                    ? 'var(--hzf-accent)'
-                    : 'rgba(255,255,255,0.28)',
+                borderColor: brandLocked ? 'var(--hzf-accent)' : 'rgba(255,255,255,0.28)',
                 backgroundColor: `rgba(12, 14, 20, ${preview.glassOpacity})`,
                 backdropFilter: `blur(${preview.glassBlurPx}px)`,
                 WebkitBackdropFilter: `blur(${preview.glassBlurPx}px)`,
-                outline: selectedLayer === 'subtitle' ? '2px dashed var(--hzf-accent)' : undefined,
-                outlineOffset: '3px',
               }}
             >
               {preview.subtitleText}
@@ -654,6 +983,82 @@ export function PreviewPanel() {
                 >
                   LOCKED
                 </span>
+              )}
+            </div>
+          )}
+
+          {/* Center Snap Guides */}
+          {snapX && (
+            <div
+              className="pointer-events-none absolute top-0 bottom-0 left-1/2 z-50 w-[2px] -translate-x-1/2"
+              style={{ backgroundColor: 'var(--hzf-accent)', boxShadow: '0 0 8px rgba(0,0,0,0.9)' }}
+            />
+          )}
+          {snapY && (
+            <div
+              className="pointer-events-none absolute right-0 left-0 top-1/2 z-50 h-[2px] -translate-y-1/2"
+              style={{ backgroundColor: 'var(--hzf-accent)', boxShadow: '0 0 8px rgba(0,0,0,0.9)' }}
+            />
+          )}
+
+          {/* High-Contrast Selection Frame Overlay (always unblended & on top) */}
+          {selectedLayer && selectionBox && currentTransform && (
+            <div
+              className="pointer-events-none absolute z-50 rounded-[4px]"
+              style={{
+                left: selectionBox.left,
+                top: selectionBox.top,
+                width: selectionBox.width,
+                height: selectionBox.height,
+                border: currentLocked
+                  ? '2px dashed var(--hzf-accent)'
+                  : '2px solid var(--hzf-accent)',
+                boxShadow: isInteracting
+                  ? '0 0 0 1.5px rgba(0,0,0,0.9), 0 0 20px color-mix(in srgb, var(--hzf-accent) 65%, transparent)'
+                  : '0 0 0 1.5px rgba(0,0,0,0.85), 0 0 12px color-mix(in srgb, var(--hzf-accent) 35%, transparent)',
+                backgroundColor: isInteracting
+                  ? 'color-mix(in srgb, var(--hzf-accent) 8%, transparent)'
+                  : 'transparent',
+              }}
+            >
+              {/* Floating Layer Label Badge */}
+              <div
+                className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shadow-md"
+                style={{
+                  top: badgeInside ? 4 : -21,
+                  left: Math.max(0, Math.min(0, selectionBox.width - 100)),
+                  backgroundColor: 'var(--hzf-accent)',
+                  color: '#0A0A0C',
+                }}
+              >
+                {currentLocked && <Lock className="h-2.5 w-2.5" />}
+                <span>{LAYER_LABELS[selectedLayer]}</span>
+                <span>•</span>
+                <span className="tabular-nums">
+                  {currentLocked ? 'LOCKED' : `${Math.round(currentTransform.scale * 100)}%`}
+                </span>
+              </div>
+
+              {/* 4 Corner Drag-to-Resize Handles */}
+              {!currentLocked && (
+                <>
+                  <span
+                    className="absolute -top-1.5 -left-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    style={{ backgroundColor: 'var(--hzf-accent)' }}
+                  />
+                  <span
+                    className="absolute -top-1.5 -right-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    style={{ backgroundColor: 'var(--hzf-accent)' }}
+                  />
+                  <span
+                    className="absolute -bottom-1.5 -left-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    style={{ backgroundColor: 'var(--hzf-accent)' }}
+                  />
+                  <span
+                    className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-[2px] border border-black shadow"
+                    style={{ backgroundColor: 'var(--hzf-accent)' }}
+                  />
+                </>
               )}
             </div>
           )}
