@@ -7,7 +7,72 @@ import type {
   TrackItem,
 } from '../types/studio';
 
+export interface SubtitleCue {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface ClipSegment {
+  id: string;
+  start: number;
+  end: number;
+  deleted?: boolean;
+}
+
 const MAX_HISTORY = 100;
+
+export function getEffectiveSegments(totalDuration: number, segments: ClipSegment[]): ClipSegment[] {
+  const safeDur = Math.max(0.5, totalDuration);
+  if (segments.length === 0) {
+    return [{ id: 'seg-full', start: 0, end: safeDur }];
+  }
+  const clamped: ClipSegment[] = [];
+  for (const s of segments) {
+    const start = Math.max(0, Math.min(safeDur, s.start));
+    const end = Math.max(0, Math.min(safeDur, s.end));
+    if (end - start > 0.05) {
+      clamped.push({ ...s, start, end });
+    }
+  }
+  return clamped.length > 0 ? clamped : [{ id: 'seg-full', start: 0, end: safeDur }];
+}
+
+export function getKeptSegments(totalDuration: number, segments: ClipSegment[]): ClipSegment[] {
+  const all = getEffectiveSegments(totalDuration, segments);
+  const kept = all.filter((s) => !s.deleted);
+  return kept.length > 0 ? kept : all;
+}
+
+export function getNextKeptTime(
+  time: number,
+  totalDuration: number,
+  segments: ClipSegment[]
+): { time: number; jumped: boolean; wrapped: boolean } {
+  const kept = getKeptSegments(totalDuration, segments);
+  const firstStart = kept[0].start;
+  const lastEnd = kept[kept.length - 1].end;
+
+  if (time < firstStart - 0.02) {
+    return { time: firstStart, jumped: true, wrapped: false };
+  }
+
+  for (const seg of kept) {
+    if (time >= seg.start - 0.02 && time < seg.end - 0.02) {
+      return { time, jumped: false, wrapped: false };
+    }
+    if (time < seg.start) {
+      return { time: seg.start, jumped: true, wrapped: false };
+    }
+  }
+
+  if (time >= lastEnd - 0.02) {
+    return { time: firstStart, jumped: true, wrapped: true };
+  }
+
+  return { time, jumped: false, wrapped: false };
+}
 
 const initialTracks: TrackItem[] = [
   {
@@ -107,12 +172,27 @@ interface TimelineState {
   tracks: TrackItem[];
   selectedTrackId: string;
   layerPreview: LayerPreviewState;
+  subtitleCues: SubtitleCue[];
+  timedSubsEnabled: boolean;
+  segments: ClipSegment[];
+  selectedSegmentId: string | null;
   past: HistorySnapshot[];
   future: HistorySnapshot[];
   selectTrack: (id: string) => void;
   toggleTrackFlag: (id: string, flag: 'locked' | 'syncLocked' | 'muted' | 'hidden') => void;
   updateTrackBlend: (id: string, patch: { blendMode?: BlendModeValue; opacity?: number; fill?: number }) => void;
   updateLayerPreview: (patch: Partial<LayerPreviewState>, label?: string) => void;
+  addSubtitleCue: (start: number, lengthSec?: number, text?: string) => void;
+  updateSubtitleCue: (id: string, patch: Partial<Omit<SubtitleCue, 'id'>>) => void;
+  removeSubtitleCue: (id: string) => void;
+  clearSubtitleCues: () => void;
+  setTimedSubsEnabled: (enabled: boolean) => void;
+  selectSegment: (id: string | null) => void;
+  splitAtTime: (time: number, totalDuration: number) => boolean;
+  trimStartTo: (time: number, totalDuration: number) => boolean;
+  trimEndTo: (time: number, totalDuration: number) => boolean;
+  toggleSegmentDeleted: (id: string, totalDuration: number) => boolean;
+  resetCuts: () => void;
   undo: () => void;
   redo: () => void;
   resetTimelineDemo: () => void;
@@ -129,12 +209,20 @@ function makeSnapshot(label: string, tracks: TrackItem[], layerPreview: LayerPre
   };
 }
 
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 export const useTimelineStore = create<TimelineState>()(
   persist(
     (set, get) => ({
       tracks: initialTracks,
       selectedTrackId: 'trk-text',
       layerPreview: initialLayerPreview,
+      subtitleCues: [],
+      timedSubsEnabled: true,
+      segments: [],
+      selectedSegmentId: null,
       past: [],
       future: [],
 
@@ -174,6 +262,116 @@ export const useTimelineStore = create<TimelineState>()(
         });
       },
 
+      addSubtitleCue: (start, lengthSec = 3, text = 'New caption line') =>
+        set((s) => {
+          const cleanStart = Math.max(0, round2(start));
+          const cleanEnd = round2(cleanStart + Math.max(0.5, lengthSec));
+          const next = [
+            ...s.subtitleCues,
+            {
+              id: `cue-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              start: cleanStart,
+              end: cleanEnd,
+              text,
+            },
+          ].sort((a, b) => a.start - b.start);
+          return { subtitleCues: next, timedSubsEnabled: true };
+        }),
+
+      updateSubtitleCue: (id, patch) =>
+        set((s) => ({
+          subtitleCues: s.subtitleCues
+            .map((c) => {
+              if (c.id !== id) return c;
+              const start = patch.start !== undefined ? Math.max(0, round2(patch.start)) : c.start;
+              const endRaw = patch.end !== undefined ? round2(patch.end) : c.end;
+              const end = Math.max(start + 0.3, endRaw);
+              return { ...c, ...patch, start, end };
+            })
+            .sort((a, b) => a.start - b.start),
+        })),
+
+      removeSubtitleCue: (id) =>
+        set((s) => ({ subtitleCues: s.subtitleCues.filter((c) => c.id !== id) })),
+
+      clearSubtitleCues: () => set({ subtitleCues: [] }),
+
+      setTimedSubsEnabled: (timedSubsEnabled) => set({ timedSubsEnabled }),
+
+      selectSegment: (selectedSegmentId) => set({ selectedSegmentId }),
+
+      splitAtTime: (time, totalDuration) => {
+        const base = getEffectiveSegments(totalDuration, get().segments);
+        const idx = base.findIndex((s) => time >= s.start + 0.2 && time <= s.end - 0.2);
+        if (idx === -1) return false;
+
+        const target = base[idx];
+        const cut = round2(time);
+        const left: ClipSegment = {
+          id: `seg-${Date.now()}-a`,
+          start: round2(target.start),
+          end: cut,
+          deleted: target.deleted,
+        };
+        const right: ClipSegment = {
+          id: `seg-${Date.now()}-b`,
+          start: cut,
+          end: round2(target.end),
+          deleted: target.deleted,
+        };
+        const next = [...base.slice(0, idx), left, right, ...base.slice(idx + 1)];
+        set({ segments: next, selectedSegmentId: right.id });
+        return true;
+      },
+
+      trimStartTo: (time, totalDuration) => {
+        const base = getEffectiveSegments(totalDuration, get().segments);
+        const cut = round2(Math.max(0, Math.min(totalDuration - 0.2, time)));
+        const next: ClipSegment[] = [];
+        for (const s of base) {
+          if (s.end <= cut + 0.05) {
+            next.push({ ...s, deleted: true });
+          } else if (s.start < cut && s.end > cut) {
+            next.push({ id: `seg-${Date.now()}-l`, start: round2(s.start), end: cut, deleted: true });
+            next.push({ id: `seg-${Date.now()}-r`, start: cut, end: round2(s.end), deleted: s.deleted });
+          } else {
+            next.push(s);
+          }
+        }
+        if (next.every((s) => s.deleted)) return false;
+        set({ segments: next, selectedSegmentId: null });
+        return true;
+      },
+
+      trimEndTo: (time, totalDuration) => {
+        const base = getEffectiveSegments(totalDuration, get().segments);
+        const cut = round2(Math.max(0.2, Math.min(totalDuration, time)));
+        const next: ClipSegment[] = [];
+        for (const s of base) {
+          if (s.start >= cut - 0.05) {
+            next.push({ ...s, deleted: true });
+          } else if (s.start < cut && s.end > cut) {
+            next.push({ id: `seg-${Date.now()}-l`, start: round2(s.start), end: cut, deleted: s.deleted });
+            next.push({ id: `seg-${Date.now()}-r`, start: cut, end: round2(s.end), deleted: true });
+          } else {
+            next.push(s);
+          }
+        }
+        if (next.every((s) => s.deleted)) return false;
+        set({ segments: next, selectedSegmentId: null });
+        return true;
+      },
+
+      toggleSegmentDeleted: (id, totalDuration) => {
+        const base = getEffectiveSegments(totalDuration, get().segments);
+        const next = base.map((s) => (s.id === id ? { ...s, deleted: !s.deleted } : s));
+        if (next.every((s) => s.deleted)) return false;
+        set({ segments: next });
+        return true;
+      },
+
+      resetCuts: () => set({ segments: [], selectedSegmentId: null }),
+
       undo: () => {
         const state = get();
         if (state.past.length === 0) return;
@@ -204,6 +402,10 @@ export const useTimelineStore = create<TimelineState>()(
         set({
           tracks: initialTracks,
           layerPreview: initialLayerPreview,
+          subtitleCues: [],
+          timedSubsEnabled: true,
+          segments: [],
+          selectedSegmentId: null,
           past: [],
           future: [],
         }),
@@ -214,6 +416,9 @@ export const useTimelineStore = create<TimelineState>()(
         tracks: state.tracks,
         selectedTrackId: state.selectedTrackId,
         layerPreview: state.layerPreview,
+        subtitleCues: state.subtitleCues,
+        timedSubsEnabled: state.timedSubsEnabled,
+        segments: state.segments,
       }),
     }
   )
