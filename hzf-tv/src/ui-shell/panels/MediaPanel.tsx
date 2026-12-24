@@ -1,7 +1,8 @@
 import { Check, Film, Image, Music, Trash2, Upload } from 'lucide-react';
-import { type ChangeEvent, useRef, useState } from 'react';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { type MediaItem, useProjectStore } from '../../stores/projectStore';
+import { useTimelineStore } from '../../stores/timelineStore';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -21,7 +22,6 @@ function detectMediaType(file: File): 'video' | 'image' | 'audio' | null {
   if (file.type.startsWith('video/')) return 'video';
   if (file.type.startsWith('image/')) return 'image';
   if (file.type.startsWith('audio/')) return 'audio';
-
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (['mp4', 'mov', 'webm', 'm4v', 'mkv', 'avi', '3gp'].includes(ext)) return 'video';
   if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext)) return 'image';
@@ -35,7 +35,6 @@ async function extractWaveform(file: File): Promise<number[] | undefined> {
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return undefined;
-
   const ctx = new AudioCtx();
   try {
     const raw = await file.arrayBuffer();
@@ -44,7 +43,6 @@ async function extractWaveform(file: File): Promise<number[] | undefined> {
     const bars = 42;
     const blockSize = Math.max(1, Math.floor(channel.length / bars));
     const peaks: number[] = [];
-
     for (let i = 0; i < bars; i++) {
       const start = i * blockSize;
       let max = 0;
@@ -55,7 +53,6 @@ async function extractWaveform(file: File): Promise<number[] | undefined> {
       }
       peaks.push(max);
     }
-
     const peakMax = Math.max(...peaks, 0.001);
     return peaks.map((p) => Math.max(14, Math.min(100, Math.round((p / peakMax) * 100))));
   } catch {
@@ -73,7 +70,6 @@ function readVideoMeta(
     video.preload = 'metadata';
     video.muted = true;
     video.playsInline = true;
-
     let done = false;
     const finish = (result: {
       durationSec?: number;
@@ -89,39 +85,27 @@ function readVideoMeta(
       video.load();
       resolve(result);
     };
-
     const timer = window.setTimeout(() => finish({}), 6000);
-
     video.onerror = () => finish({});
-
     video.onloadedmetadata = () => {
-      const durationSec =
-        Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
+      const durationSec = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
       const width = video.videoWidth || undefined;
       const height = video.videoHeight || undefined;
-
-      const seekTimer = window.setTimeout(
-        () => finish({ durationSec, width, height }),
-        2000
-      );
-
+      const seekTimer = window.setTimeout(() => finish({ durationSec, width, height }), 2000);
       video.onseeked = () => {
         window.clearTimeout(seekTimer);
         let thumbnailUrl: string | undefined;
         try {
           if (video.videoWidth > 0 && video.videoHeight > 0) {
             const canvas = document.createElement('canvas');
-            const targetW = 160;
-            const targetH = Math.max(
-              90,
-              Math.round((video.videoHeight / video.videoWidth) * targetW)
-            );
+            const targetW = 140;
+            const targetH = Math.max(80, Math.round((video.videoHeight / video.videoWidth) * targetW));
             canvas.width = targetW;
             canvas.height = targetH;
             const c = canvas.getContext('2d');
             if (c) {
               c.drawImage(video, 0, 0, targetW, targetH);
-              thumbnailUrl = canvas.toDataURL('image/jpeg', 0.65);
+              thumbnailUrl = canvas.toDataURL('image/jpeg', 0.6);
             }
           }
         } catch {
@@ -129,7 +113,6 @@ function readVideoMeta(
         }
         finish({ durationSec, width, height, thumbnailUrl });
       };
-
       try {
         video.currentTime = durationSec ? Math.min(0.4, durationSec / 4) : 0;
       } catch {
@@ -137,14 +120,11 @@ function readVideoMeta(
         finish({ durationSec, width, height });
       }
     };
-
     video.src = objectUrl;
   });
 }
 
-function readImageMeta(
-  objectUrl: string
-): Promise<{ width?: number; height?: number }> {
+function readImageMeta(objectUrl: string): Promise<{ width?: number; height?: number }> {
   return new Promise((resolve) => {
     const img = document.createElement('img');
     const timer = window.setTimeout(() => resolve({}), 4000);
@@ -182,7 +162,6 @@ function readAudioDuration(objectUrl: string): Promise<number | undefined> {
 async function buildMediaItem(file: File): Promise<MediaItem | null> {
   const type = detectMediaType(file);
   if (!type) return null;
-
   const objectUrl = URL.createObjectURL(file);
   const baseSize = formatBytes(file.size);
   let durationSec: number | undefined;
@@ -230,16 +209,22 @@ export function MediaPanel() {
   const activeVideoId = useProjectStore((s) => s.activeVideoId);
   const activeImageId = useProjectStore((s) => s.activeImageId);
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
+  const storageError = useProjectStore((s) => s.storageError);
   const addMediaItem = useProjectStore((s) => s.addMediaItem);
   const replaceAssetWithMedia = useProjectStore((s) => s.replaceAssetWithMedia);
   const removeAssetStub = useProjectStore((s) => s.removeAssetStub);
   const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
   const clearPlaceholders = useProjectStore((s) => s.clearPlaceholders);
+  const hydrateLocalMedia = useProjectStore((s) => s.hydrateLocalMedia);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceTargetIdRef = useRef<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    void hydrateLocalMedia();
+  }, [hydrateLocalMedia]);
 
   const placeholderCount = assets.filter((a) => !a.isLocal && a.id !== 'sample-1').length;
 
@@ -258,7 +243,6 @@ export function MediaPanel() {
     const files = Array.from(fileList);
     const replaceId = replaceTargetIdRef.current;
     replaceTargetIdRef.current = null;
-
     setImporting(true);
     setNotice(null);
 
@@ -266,24 +250,27 @@ export function MediaPanel() {
     let skippedCount = 0;
 
     for (let i = 0; i < files.length; i++) {
-      const item = await buildMediaItem(files[i]);
+      const file = files[i];
+      const item = await buildMediaItem(file);
       if (!item) {
         skippedCount++;
         continue;
       }
 
       if (i === 0 && replaceId) {
-        replaceAssetWithMedia(replaceId, item);
+        replaceAssetWithMedia(replaceId, item, file);
       } else {
-        addMediaItem(item);
+        addMediaItem(item, file);
       }
 
       const playback = usePlaybackStore.getState();
       if (item.type === 'video') {
+        useTimelineStore.getState().resetCuts();
         playback.setPlaying(false);
         playback.setDuration(Math.max(1, item.durationSec ?? 15));
         playback.setTime(0);
       } else if (item.type === 'audio' && !useProjectStore.getState().activeVideoId) {
+        useTimelineStore.getState().resetCuts();
         playback.setPlaying(false);
         playback.setDuration(Math.max(1, item.durationSec ?? 15));
         playback.setTime(0);
@@ -295,7 +282,7 @@ export function MediaPanel() {
     setImporting(false);
     if (importedCount > 0) {
       setNotice(
-        `Loaded ${importedCount} file${importedCount > 1 ? 's' : ''}. Tap Monitor below to preview & play.` +
+        `Loaded & saving ${importedCount} file${importedCount > 1 ? 's' : ''}. Tap Monitor to edit.` +
           (skippedCount > 0 ? ` (${skippedCount} unsupported skipped)` : '')
       );
     } else if (skippedCount > 0) {
@@ -305,6 +292,7 @@ export function MediaPanel() {
 
   const handleSelectAsset = (asset: MediaItem) => {
     if (asset.id === 'sample-1') {
+      useTimelineStore.getState().resetCuts();
       setActiveMedia('video', null);
       const playback = usePlaybackStore.getState();
       playback.setPlaying(false);
@@ -322,10 +310,12 @@ export function MediaPanel() {
     setActiveMedia(asset.type, asset.id);
     const playback = usePlaybackStore.getState();
     if (asset.type === 'video') {
+      if (asset.id !== activeVideoId) useTimelineStore.getState().resetCuts();
       playback.setPlaying(false);
       playback.setDuration(Math.max(1, asset.durationSec ?? 15));
       playback.setTime(0);
     } else if (asset.type === 'audio' && !activeVideoId) {
+      if (asset.id !== activeAudioId) useTimelineStore.getState().resetCuts();
       playback.setPlaying(false);
       playback.setDuration(Math.max(1, asset.durationSec ?? 15));
       playback.setTime(0);
@@ -356,7 +346,7 @@ export function MediaPanel() {
         <div className="min-w-0">
           <h3 className="font-semibold">Media Bin</h3>
           <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
-            Import video, photos, or audio from your phone. Stays local — never uploaded.
+            Saved on your phone so clips stay after refresh.
           </p>
         </div>
 
@@ -388,15 +378,17 @@ export function MediaPanel() {
         </div>
       </div>
 
-      {notice && (
+      {(notice || storageError) && (
         <div
           className="rounded-[var(--hzf-radius-sm)] border px-2.5 py-1.5 text-[11px]"
           style={{
-            borderColor: 'var(--hzf-accent)',
-            backgroundColor: 'color-mix(in srgb, var(--hzf-accent) 12%, var(--hzf-surface))',
+            borderColor: storageError ? '#F59E0B' : 'var(--hzf-accent)',
+            backgroundColor: storageError
+              ? 'color-mix(in srgb, #F59E0B 14%, var(--hzf-surface))'
+              : 'color-mix(in srgb, var(--hzf-accent) 12%, var(--hzf-surface))',
           }}
         >
-          {notice}
+          {storageError || notice}
         </div>
       )}
 
@@ -455,7 +447,9 @@ export function MediaPanel() {
                     )}
                   </div>
                   <div className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
-                    {isPlaceholder ? 'Placeholder — tap to pick a real file' : asset.sizeLabel}
+                    {isPlaceholder
+                      ? 'Placeholder — tap to pick a real file'
+                      : `${asset.sizeLabel}${asset.savedOnDevice ? ' • Saved' : ''}`}
                   </div>
                 </div>
               </div>
