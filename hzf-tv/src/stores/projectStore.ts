@@ -72,10 +72,10 @@ async function deleteMediaBlob(id: string): Promise<void> {
   }
 }
 
-async function loadAllMediaBlobs(): {
+async function loadAllMediaBlobs() {
   const db = await openMediaDb();
   try {
-    return await new ((resolve, reject) => {
+    return await new Promise ((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
@@ -235,7 +235,7 @@ export const useProjectStore = create<ProjectState>()(
 
         hydratePromise = (async () => {
           try {
-            const blobs = await loadAllMediaBlobs();
+            const blobs any = await loadAllMediaBlobs();
             const current = get();
             const nextAssets: MediaItem[] = [];
 
