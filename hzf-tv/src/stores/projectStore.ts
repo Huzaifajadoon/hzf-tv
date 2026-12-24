@@ -235,7 +235,7 @@ export const useProjectStore = create<ProjectState>()(
 
         hydratePromise = (async () => {
           try {
-            const blobs any = await loadAllMediaBlobs();
+            const blobs: any = await loadAllMediaBlobs();
             const current = get();
             const nextAssets: MediaItem[] = [];
 
