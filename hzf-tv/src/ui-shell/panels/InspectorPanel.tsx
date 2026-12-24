@@ -1,241 +1,324 @@
-import { Lock, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
-import type { BlendCategory, BlendModeValue } from '../../types/studio';
+import type { BlendModeValue } from '../../types/studio';
 
-const BLEND_GROUPS: Record<BlendCategory, { label: string; modes: { id: BlendModeValue; name: string }[] }> = {
-  normal: { label: 'Normal', modes: [{ id: 'normal', name: 'Normal' }] },
-  light: {
-    label: 'Add Light / Glow',
-    modes: [
-      { id: 'screen', name: 'Screen' },
-      { id: 'plus-lighter', name: 'Add' },
-      { id: 'lighten', name: 'Lighten' },
-    ],
-  },
-  shadow: {
-    label: 'Shadow / Texture',
-    modes: [
-      { id: 'multiply', name: 'Multiply' },
-      { id: 'darken', name: 'Darken' },
-    ],
-  },
-  contrast: {
-    label: 'Contrast / Grade',
-    modes: [
-      { id: 'overlay', name: 'Overlay' },
-      { id: 'soft-light', name: 'Soft Light' },
-      { id: 'hard-light', name: 'Hard Light' },
-    ],
-  },
-  stylize: {
-    label: 'Stylize / Glitch',
-    modes: [
-      { id: 'difference', name: 'Difference' },
-      { id: 'exclusion', name: 'Exclusion' },
-      { id: 'hue', name: 'Hue' },
-      { id: 'color', name: 'Color' },
-      { id: 'luminosity', name: 'Luminosity' },
-    ],
-  },
-};
+type TargetLayer = 'text' | 'image' | 'video' | 'subtitle';
+
+const LAYER_TABS: { key: TargetLayer; label: string; trackId: string }[] = [
+  { key: 'video', label: 'Video', trackId: 'trk-video' },
+  { key: 'image', label: 'Photo', trackId: 'trk-image' },
+  { key: 'text', label: 'Title', trackId: 'trk-text' },
+  { key: 'subtitle', label: 'Sub Box', trackId: 'trk-subtitle' },
+];
+
+const BLEND_OPTIONS: { value: BlendModeValue; label: string }[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'screen', label: 'Screen' },
+  { value: 'overlay', label: 'Overlay' },
+  { value: 'lighten', label: 'Lighten' },
+  { value: 'plus-lighter', label: 'Glow' },
+  { value: 'multiply', label: 'Multiply' },
+  { value: 'darken', label: 'Darken' },
+  { value: 'soft-light', label: 'Soft Light' },
+  { value: 'hard-light', label: 'Hard Light' },
+  { value: 'difference', label: 'Difference' },
+  { value: 'exclusion', label: 'Exclusion' },
+  { value: 'hue', label: 'Hue' },
+  { value: 'color', label: 'Color' },
+  { value: 'luminosity', label: 'Bright' },
+];
 
 export function InspectorPanel() {
+  const tracks = useTimelineStore((s) => s.tracks);
   const preview = useTimelineStore((s) => s.layerPreview);
+  const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
+  const updateTrackBlend = useTimelineStore((s) => s.updateTrackBlend);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
 
-  const [category, setCategory] = useState<BlendCategory>('light');
-  const [proDropdown, setProDropdown] = useState(false);
+  const [selected, setSelected] = useState<TargetLayer>('text');
+
+  const meta = LAYER_TABS.find((t) => t.key === selected) ?? LAYER_TABS[2];
+  const track = tracks.find((t) => t.id === meta.trackId);
+  const isLocked = (track?.locked ?? false) || (selected === 'subtitle' && brandLocked);
+  const isHidden = track?.hidden ?? false;
+
+  const currentBlend: BlendModeValue =
+    selected === 'text' ? preview.blendMode : track?.blendMode ?? 'normal';
+  const currentOpacity = selected === 'text' ? preview.opacity : track?.opacity ?? 100;
+  const currentFill = selected === 'text' ? preview.fill : track?.fill ?? 100;
+
+  const applyBlend = (mode: BlendModeValue) => {
+    if (isLocked) return;
+    if (selected === 'text') {
+      updateLayerPreview({ blendMode: mode }, `Title look: ${mode}`);
+      updateTrackBlend('trk-text', { blendMode: mode });
+    } else if (track) {
+      updateTrackBlend(track.id, { blendMode: mode });
+    }
+  };
+
+  const applyOpacity = (val: number) => {
+    if (isLocked) return;
+    if (selected === 'text') {
+      updateLayerPreview({ opacity: val }, 'Title visibility');
+      updateTrackBlend('trk-text', { opacity: val });
+    } else if (track) {
+      updateTrackBlend(track.id, { opacity: val });
+    }
+  };
+
+  const applyFill = (val: number) => {
+    if (isLocked) return;
+    if (selected === 'text') {
+      updateLayerPreview({ fill: val }, 'Title strength');
+      updateTrackBlend('trk-text', { fill: val });
+    } else if (track) {
+      updateTrackBlend(track.id, { fill: val });
+    }
+  };
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 text-xs">
-      <div className="flex items-center justify-between">
-        <h3 className="font-semibold">Universal Blend & Layer</h3>
+      <div>
+        <h3 className="font-semibold">Text & Look</h3>
+        <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
+          Pick a layer below to type words, change blending, or make it see-through.
+        </p>
+      </div>
+
+      {/* Layer Picker */}
+      <div className="flex gap-1.5 overflow-x-auto">
+        {LAYER_TABS.map((tab) => {
+          const active = selected === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSelected(tab.key)}
+              className="shrink-0 rounded-[var(--hzf-radius-sm)] border px-3 py-1.5 font-semibold cursor-pointer"
+              style={{
+                borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
+                color: active ? '#0A0A0C' : 'var(--hzf-text)',
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Quick Hide / Lock */}
+      <div className="flex flex-wrap items-center gap-2">
+        {track && (
+          <button
+            type="button"
+            onClick={() => toggleTrackFlag(track.id, 'hidden')}
+            className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+            style={{
+              borderColor: isHidden ? '#F59E0B' : 'var(--hzf-border)',
+              color: isHidden ? '#F59E0B' : 'var(--hzf-text)',
+              backgroundColor: 'var(--hzf-bg)',
+            }}
+          >
+            {isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {isHidden ? 'Show Layer' : 'Hide Layer'}
+          </button>
+        )}
+
+        {track && !(selected === 'subtitle' && brandLocked) && (
+          <button
+            type="button"
+            onClick={() => toggleTrackFlag(track.id, 'locked')}
+            className="inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
+            style={{
+              borderColor: track.locked ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+              color: track.locked ? 'var(--hzf-accent)' : 'var(--hzf-text)',
+              backgroundColor: 'var(--hzf-bg)',
+            }}
+          >
+            {track.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+            {track.locked ? 'Unlock' : 'Lock'}
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => setProDropdown(!proDropdown)}
-          className="rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer"
-          style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
+          onClick={() => updateLayerPreview({ showSafeZone: !preview.showSafeZone }, 'Toggle frame guide')}
+          className="ml-auto rounded border px-2.5 py-1 text-[11px] cursor-pointer"
+          style={{
+            borderColor: preview.showSafeZone ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+            color: preview.showSafeZone ? 'var(--hzf-accent)' : 'var(--hzf-text-muted)',
+            backgroundColor: 'var(--hzf-bg)',
+          }}
         >
-          {proDropdown ? 'Easy Tabs' : 'Pro List'}
+          Frame Guide: {preview.showSafeZone ? 'On' : 'Off'}
         </button>
       </div>
 
-      {/* Text Content */}
-      <label className="space-y-1">
-        <span style={{ color: 'var(--hzf-text-muted)' }}>Overlay / Blend Text</span>
-        <input
-          value={preview.sampleText}
-          onChange={(e) => updateLayerPreview({ sampleText: e.target.value }, 'Edited overlay text')}
-          className="w-full rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 outline-none"
-          style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-bg)', color: 'var(--hzf-text)' }}
-        />
-      </label>
+      {isLocked && (
+        <div
+          className="rounded-[var(--hzf-radius-sm)] border px-2.5 py-2 text-[11px]"
+          style={{
+            borderColor: 'var(--hzf-accent)',
+            backgroundColor: 'color-mix(in srgb, var(--hzf-accent) 12%, var(--hzf-surface))',
+          }}
+        >
+          {selected === 'subtitle' && brandLocked
+            ? 'Brand lock is turned on at the top bar. Tap Brand above to unlock subtitles.'
+            : 'This layer is locked. Tap Unlock above to make changes.'}
+        </div>
+      )}
 
-      {/* Blend Mode Picker */}
-      <section
-        className="space-y-2 rounded-[var(--hzf-radius-sm)] border p-2.5"
-        style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-bg)' }}
-      >
-        <div className="flex items-center justify-between">
-          <span className="font-medium">Goal-Based Blend Mode</span>
-          <span className="font-mono text-[10px]" style={{ color: 'var(--hzf-accent)' }}>
-            {preview.blendMode}
+      {/* Title Words */}
+      {selected === 'text' && (
+        <label className="flex flex-col gap-1">
+          <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
+            Title Words on Screen
           </span>
-        </div>
-
-        {!proDropdown ? (
-          <>
-            <div className="flex flex-wrap gap-1">
-              {(Object.keys(BLEND_GROUPS) as BlendCategory[]).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => {
-                    setCategory(cat);
-                    updateLayerPreview({ blendMode: BLEND_GROUPS[cat].modes[0].id }, `Blend -> ${cat}`);
-                  }}
-                  className="rounded px-2 py-1 text-[10px] font-medium cursor-pointer"
-                  style={{
-                    backgroundColor: category === cat ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-                    color: category === cat ? '#0A0A0C' : 'var(--hzf-text-muted)',
-                  }}
-                >
-                  {BLEND_GROUPS[cat].label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-1 pt-1">
-              {BLEND_GROUPS[category].modes.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => updateLayerPreview({ blendMode: m.id }, `Blend mode ${m.name}`)}
-                  className="rounded border px-2 py-0.5 text-[10px] cursor-pointer"
-                  style={{
-                    borderColor: preview.blendMode === m.id ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                    color: preview.blendMode === m.id ? 'var(--hzf-accent)' : 'var(--hzf-text)',
-                  }}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <select
-            value={preview.blendMode}
-            onChange={(e) => updateLayerPreview({ blendMode: e.target.value as BlendModeValue }, 'Blend mode dropdown')}
-            className="w-full rounded border px-2 py-1.5"
-            style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface)', color: 'var(--hzf-text)' }}
-          >
-            {Object.values(BLEND_GROUPS)
-              .flatMap((g) => g.modes)
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.id})
-                </option>
-              ))}
-          </select>
-        )}
-
-        <label className="block space-y-0.5 pt-1">
-          <div className="flex justify-between text-[11px]">
-            <span>Opacity</span>
-            <span>{preview.opacity}%</span>
-          </div>
           <input
-            type="range"
-            min={0}
-            max={100}
-            value={preview.opacity}
-            onChange={(e) => updateLayerPreview({ opacity: Number(e.target.value) }, 'Changed opacity')}
-            className="w-full accent-[var(--hzf-accent)]"
+            type="text"
+            disabled={isLocked}
+            value={preview.sampleText}
+            onChange={(e) => updateLayerPreview({ sampleText: e.target.value }, 'Edit title text')}
+            placeholder="Type your title..."
+            className="rounded-[var(--hzf-radius-sm)] border px-3 py-2 text-sm disabled:opacity-50"
+            style={{
+              borderColor: 'var(--hzf-border)',
+              backgroundColor: 'var(--hzf-bg)',
+              color: 'var(--hzf-text)',
+            }}
           />
         </label>
+      )}
 
-        <label className="block space-y-0.5">
-          <div className="flex justify-between text-[11px]">
-            <span>Fill</span>
-            <span>{preview.fill}%</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={preview.fill}
-            onChange={(e) => updateLayerPreview({ fill: Number(e.target.value) }, 'Changed fill')}
-            className="w-full accent-[var(--hzf-accent)]"
-          />
-        </label>
-      </section>
-
-      {/* Glastic Subtitle Style (respects Brand Lock!) */}
-      <section
-        className="space-y-2 rounded-[var(--hzf-radius-sm)] border p-2.5"
-        style={{ borderColor: brandLocked ? 'var(--hzf-accent)' : 'var(--hzf-border)', backgroundColor: 'var(--hzf-bg)' }}
-      >
-        <div className="flex items-center justify-between">
-          <span className="font-medium">Glastic Subtitle Style</span>
-          {brandLocked && (
-            <span className="inline-flex items-center gap-1 text-[10px]" style={{ color: 'var(--hzf-accent)' }}>
-              <Lock className="h-3 w-3" /> Brand Locked
+      {/* Subtitle Box Controls */}
+      {selected === 'subtitle' ? (
+        <div className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
+              Main Subtitle Words
             </span>
-          )}
-        </div>
-        <label className="block space-y-0.5">
-          <div className="flex justify-between text-[11px]">
-            <span>Glass Blur</span>
-            <span>{preview.glassBlurPx}px</span>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={30}
-            disabled={brandLocked}
-            value={preview.glassBlurPx}
-            onChange={(e) => updateLayerPreview({ glassBlurPx: Number(e.target.value) }, 'Changed subtitle blur')}
-            className="w-full accent-[var(--hzf-accent)]"
-          />
-        </label>
-        <label className="block space-y-0.5">
-          <div className="flex justify-between text-[11px]">
-            <span>Glass Tint Opacity</span>
-            <span>{Math.round(preview.glassOpacity * 100)}%</span>
-          </div>
-          <input
-            type="range"
-            min={0.1}
-            max={0.95}
-            step={0.05}
-            disabled={brandLocked}
-            value={preview.glassOpacity}
-            onChange={(e) => updateLayerPreview({ glassOpacity: Number(e.target.value) }, 'Changed subtitle tint')}
-            className="w-full accent-[var(--hzf-accent)]"
-          />
-        </label>
-        <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-          <input
-            type="checkbox"
-            disabled={brandLocked}
-            checked={preview.showSafeZone}
-            onChange={(e) => updateLayerPreview({ showSafeZone: e.target.checked }, 'Toggled safe zone')}
-          />
-          Show Safe Margin Guide
-        </label>
-      </section>
+            <textarea
+              rows={2}
+              disabled={isLocked}
+              value={preview.subtitleText}
+              onChange={(e) => updateLayerPreview({ subtitleText: e.target.value }, 'Edit subtitle text')}
+              placeholder="Type your subtitle..."
+              className="rounded-[var(--hzf-radius-sm)] border px-3 py-2 text-sm disabled:opacity-50"
+              style={{
+                borderColor: 'var(--hzf-border)',
+                backgroundColor: 'var(--hzf-bg)',
+                color: 'var(--hzf-text)',
+              }}
+            />
+          </label>
 
-      <div
-        className="flex items-start gap-2 rounded-[var(--hzf-radius-sm)] border p-2 text-[11px]"
-        style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)', color: 'var(--hzf-text-muted)' }}
-      >
-        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: 'var(--hzf-accent)' }} />
-        <span>
-          <strong>Module 3 & 6 next:</strong> Text-as-Mask cutouts, AI Background Removal, and Smart Blend Advisor plug straight into this panel.
-        </span>
-      </div>
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-[11px]">
+              <span style={{ color: 'var(--hzf-text-muted)' }}>Box Darkness</span>
+              <span className="font-mono tabular-nums">{Math.round(preview.glassOpacity * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              disabled={isLocked}
+              min={0}
+              max={1}
+              step={0.02}
+              value={preview.glassOpacity}
+              onChange={(e) => updateLayerPreview({ glassOpacity: Number(e.target.value) }, 'Subtitle darkness')}
+              className="accent-[var(--hzf-accent)]"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-[11px]">
+              <span style={{ color: 'var(--hzf-text-muted)' }}>Glass Blur</span>
+              <span className="font-mono tabular-nums">{preview.glassBlurPx}px</span>
+            </div>
+            <input
+              type="range"
+              disabled={isLocked}
+              min={0}
+              max={28}
+              step={1}
+              value={preview.glassBlurPx}
+              onChange={(e) => updateLayerPreview({ glassBlurPx: Number(e.target.value) }, 'Subtitle blur')}
+              className="accent-[var(--hzf-accent)]"
+            />
+          </label>
+        </div>
+      ) : (
+        <>
+          {/* Opacity & Fill Sliders */}
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-[11px]">
+              <span style={{ color: 'var(--hzf-text-muted)' }}>Visibility (See-through)</span>
+              <span className="font-mono tabular-nums">{currentOpacity}%</span>
+            </div>
+            <input
+              type="range"
+              disabled={isLocked}
+              min={0}
+              max={100}
+              step={1}
+              value={currentOpacity}
+              onChange={(e) => applyOpacity(Number(e.target.value))}
+              className="accent-[var(--hzf-accent)]"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between text-[11px]">
+              <span style={{ color: 'var(--hzf-text-muted)' }}>Strength (Fill)</span>
+              <span className="font-mono tabular-nums">{currentFill}%</span>
+            </div>
+            <input
+              type="range"
+              disabled={isLocked}
+              min={0}
+              max={100}
+              step={1}
+              value={currentFill}
+              onChange={(e) => applyFill(Number(e.target.value))}
+              className="accent-[var(--hzf-accent)]"
+            />
+          </label>
+
+          {/* Blend Modes */}
+          <div className="flex flex-col gap-1.5">
+            <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
+              Blend Look
+            </span>
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+              {BLEND_OPTIONS.map((opt) => {
+                const active = currentBlend === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => applyBlend(opt.value)}
+                    className="rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px] font-medium cursor-pointer disabled:opacity-45"
+                    style={{
+                      borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                      backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
+                      color: active ? '#0A0A0C' : 'var(--hzf-text)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
+
+export default InspectorPanel;
