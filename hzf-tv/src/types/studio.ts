@@ -105,3 +105,13 @@ export interface WorkspacePresetExport {
   mode: EditorMode;
   layoutJson: unknown | null;
 }
+
+export type MaskShape = 'none' | 'rect' | 'rounded' | 'circle' | 'diamond';
+
+export interface CropMaskState {
+  cropTop: number;
+  cropBottom: number;
+  cropLeft: number;
+  cropRight: number;
+  maskShape: MaskShape;
+}
