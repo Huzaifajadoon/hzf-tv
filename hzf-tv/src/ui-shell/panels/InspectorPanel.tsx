@@ -93,9 +93,14 @@ export function InspectorPanel() {
           Pick a layer below to type words, change blending, or make it see-through.
         </p>
       </div>
-
-      {/* Layer Picker */}
-      <div className="flex gap-1.5 overflow-x-auto">
+      {/* Sticky Layer Picker + 1-Tap Default Reset */}
+      <div
+        className="sticky top-0 z-20 -mx-3 flex items-center gap-1.5 overflow-x-auto border-b px-3 py-2 backdrop-blur-md"
+        style={{
+          borderColor: 'var(--hzf-border)',
+          backgroundColor: 'color-mix(in srgb, var(--hzf-surface) 88%, transparent)',
+        }}
+      >
         {LAYER_TABS.map((tab) => {
           const active = selected === tab.key;
           return (
@@ -107,15 +112,35 @@ export function InspectorPanel() {
               style={{
                 borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                 backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-                color: active ? '#0A0A0C' : 'var(--hzf-text)',
+                color: active ? '#FFFFFF' : 'var(--hzf-text)',
               }}
             >
               {tab.label}
             </button>
           );
         })}
+        <button
+          type="button"
+          disabled={isLocked}
+          onClick={() => {
+            applyBlend('normal');
+            applyOpacity(100);
+            applyFill(100);
+            if (selected === 'video' || selected === 'image') resetCropMask(selected);
+            if (selected === 'subtitle') updateLayerPreview({ glassBlurPx: 0, glassOpacity: 0 }, 'Reset sub box');
+          }}
+          title="Reset this layer to clean default"
+          className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
+          style={{
+            borderColor: 'var(--hzf-border)',
+            backgroundColor: 'var(--hzf-surface-alt)',
+            color: 'var(--hzf-text-muted)',
+          }}
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Default
+        </button>
       </div>
-
       {/* Quick Hide / Lock */}
       <div className="flex flex-wrap items-center gap-2">
         {track && (
