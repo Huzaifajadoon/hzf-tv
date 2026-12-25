@@ -362,6 +362,19 @@ export function PreviewPanel() {
     void hydrateLocalMedia();
   }, [hydrateLocalMedia]);
 
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const layer = (e as CustomEvent).detail as LayerKey | undefined;
+      if (!layer) return;
+      if (layer === 'video' || layer === 'image' || layer === 'text' || layer === 'subtitle' || layer === 'audio') {
+        setSelectedLayer(layer);
+        selectTrack(TRACK_ID_BY_LAYER[layer]);
+      }
+    };
+    window.addEventListener('hzf-select-layer', onPick);
+    return () => window.removeEventListener('hzf-select-layer', onPick);
+  }, [selectTrack]);
+
   // Apply Audio panel Volume + Fade In / Fade Out to live playback
   useEffect(() => {
     const baseVol = Math.max(0, Math.min(1, audioMix.volume / 100));
@@ -458,6 +471,19 @@ export function PreviewPanel() {
   const [exportState, setExportState] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exportRes, setExportRes] = useState<'720p' | '1080p'>('720p');
+  const [ratioMenuOpen, setRatioMenuOpen] = useState(false);
+  const [bgMenuOpen, setBgMenuOpen] = useState(false);
+  const [bgHue, setBgHue] = useState(210);
+  const [bgLight, setBgLight] = useState(0);
+  const hslToHex = (h: number, s: number, l: number) => {
+    const k = (n: number) => (n + h / 30) % 12;
+    const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+    const f = (n: number) => {
+      const c = l / 100 - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return Math.round(255 * c).toString(16).padStart(2, '0');
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  };
   const [exportPct, setExportPct] = useState(0);
   const [exportInfo, setExportInfo] = useState<{ url: string; filename: string; sizeMb: string } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -1578,24 +1604,31 @@ if ((exportAbortRef.current as string) === 'cancel') {
         />
       )}
 
-      {/* Compact Liquid Glass Monitor Toolbar: Ratio Dropdown + BG Color Wheel + Export Dropdown */}
+      {/* Compact iOS Liquid Glass Monitor Toolbar: Custom Ratio Popover + Custom BG Color Popover + Export Popover */}
       <div className="relative flex shrink-0 items-center justify-between gap-2 px-1 text-xs">
         <div className="flex items-center gap-1.5">
-          <select
-            value={preview.aspectPreset}
-            onChange={(e) => updateLayerPreview({ aspectPreset: e.target.value as AspectPreset }, `Switched canvas to ${e.target.value}`)}
-            aria-label="Screen format"
-            className="hzf-glass-pill cursor-pointer px-2.5 py-1 text-[11px] font-semibold outline-none"
-            style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'var(--hzf-text)' }}
+          <button
+            type="button"
+            onClick={() => {
+              setRatioMenuOpen((v) => !v);
+              setBgMenuOpen(false);
+              setExportMenuOpen(false);
+            }}
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
+            style={{ color: 'var(--hzf-text)' }}
           >
-            <option value="9:16" className="bg-zinc-900">9:16 Reel</option>
-            <option value="16:9" className="bg-zinc-900">16:9 Wide</option>
-            <option value="1:1" className="bg-zinc-900">1:1 Square</option>
-            <option value="4:5" className="bg-zinc-900">4:5 Post</option>
-          </select>
+            <span>{preview.aspectPreset === '9:16' ? '9:16 Reel' : preview.aspectPreset === '16:9' ? '16:9 Wide' : preview.aspectPreset === '1:1' ? '1:1 Square' : '4:5 Post'}</span>
+            <span className="opacity-60">▾</span>
+          </button>
 
-          <label
-            title="Canvas Background Color Wheel"
+          <button
+            type="button"
+            onClick={() => {
+              setBgMenuOpen((v) => !v);
+              setRatioMenuOpen(false);
+              setExportMenuOpen(false);
+            }}
+            title="Canvas Background Color"
             className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold"
           >
             <span style={{ color: 'var(--hzf-text-muted)' }}>BG</span>
@@ -1603,24 +1636,115 @@ if ((exportAbortRef.current as string) === 'cancel') {
               className="h-4 w-4 rounded-full border border-white/35"
               style={{ background: canvasBg }}
             />
-            <input
-              type="color"
-              value={canvasBg.startsWith('#') ? canvasBg : '#000000'}
-              onChange={(e) => pickBg(e.target.value)}
-              className="sr-only"
-            />
-          </label>
+          </button>
         </div>
 
         <button
           type="button"
           disabled={exportState === 'running'}
-          onClick={() => setExportMenuOpen((v) => !v)}
+          onClick={() => {
+            setExportMenuOpen((v) => !v);
+            setRatioMenuOpen(false);
+            setBgMenuOpen(false);
+          }}
           className="hzf-glass-pill-active inline-flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
         >
           <Download className="h-3 w-3" />
           <span>Save ▾</span>
         </button>
+
+        {ratioMenuOpen && (
+          <div
+            className="hzf-glass-card absolute top-9 left-1 z-[80] flex w-44 flex-col gap-1 p-2 shadow-2xl"
+            style={{ backgroundColor: 'rgba(18, 22, 32, 0.96)' }}
+          >
+            <div className="mb-0.5 flex items-center justify-between px-1 text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
+              <span>Canvas Format</span>
+              <button type="button" onClick={() => setRatioMenuOpen(false)} className="cursor-pointer opacity-70">
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            {([
+              { id: '9:16' as AspectPreset, label: '9:16 Reel / TikTok' },
+              { id: '16:9' as AspectPreset, label: '16:9 YouTube' },
+              { id: '1:1' as AspectPreset, label: '1:1 Square' },
+              { id: '4:5' as AspectPreset, label: '4:5 Instagram' },
+            ]).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  updateLayerPreview({ aspectPreset: item.id }, `Switched canvas to ${item.id}`);
+                  setRatioMenuOpen(false);
+                }}
+                className={`cursor-pointer px-2.5 py-1.5 text-left text-[11px] font-semibold ${preview.aspectPreset === item.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {bgMenuOpen && (
+          <div
+            className="hzf-glass-card absolute top-9 left-1 z-[80] flex w-60 flex-col gap-2.5 p-3 shadow-2xl"
+            style={{ backgroundColor: 'rgba(18, 22, 32, 0.96)' }}
+          >
+            <div className="flex items-center justify-between text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
+              <span>Background Color</span>
+              <button type="button" onClick={() => setBgMenuOpen(false)} className="cursor-pointer opacity-70">
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {['#000000', '#FFFFFF', '#18181B', '#0A84FF', '#FF375F', '#FFD60A', '#30D158', '#BF5AF2', '#FF9F0A', '#64D2FF', '#1E293B', '#F8FAFC'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => pickBg(c)}
+                  className={`h-6 w-full cursor-pointer rounded-full border ${canvasBg.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-[#0A84FF] ring-offset-1 ring-offset-black' : ''}`}
+                  style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
+                />
+              ))}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex justify-between text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
+                <span>Hue</span>
+                <span className="font-mono uppercase">{canvasBg}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={360}
+                value={bgHue}
+                onChange={(e) => {
+                  const h = Number(e.target.value);
+                  setBgHue(h);
+                  pickBg(hslToHex(h, 85, Math.max(8, Math.min(92, bgLight || 50))));
+                }}
+                className="w-full"
+                style={{ background: 'linear-gradient(90deg,#ff3b30,#ff9500,#ffcc00,#34c759,#00c7be,#007aff,#af52de,#ff2d55,#ff3b30)' }}
+              />
+              <div className="flex justify-between text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
+                <span>Shade / Tint</span>
+                <span>{bgLight}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={bgLight}
+                onChange={(e) => {
+                  const l = Number(e.target.value);
+                  setBgLight(l);
+                  pickBg(hslToHex(bgHue, 85, l));
+                }}
+                className="w-full"
+                style={{ background: `linear-gradient(90deg, #000000, ${hslToHex(bgHue, 85, 50)}, #ffffff)` }}
+              />
+            </div>
+          </div>
+        )}
 
         {exportMenuOpen && (
           <div
