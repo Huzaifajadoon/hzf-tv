@@ -8,7 +8,9 @@ import {
   Pause,
   Play,
   Plus,
+  Crop,
   RotateCcw,
+  RotateCw,
   SkipBack,
   SkipForward,
   Trash2,
@@ -245,6 +247,7 @@ export function PreviewPanel() {
   const currentTime = usePlaybackStore((s) => s.currentTime);
   const duration = usePlaybackStore((s) => s.duration);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
+  const playbackRate = usePlaybackStore((s) => s.playbackRate);
   const togglePlay = usePlaybackStore((s) => s.togglePlay);
   const setTime = usePlaybackStore((s) => s.setTime);
   const setDuration = usePlaybackStore((s) => s.setDuration);
@@ -289,6 +292,10 @@ export function PreviewPanel() {
   const updateSubtitleCue = useTimelineStore((s) => s.updateSubtitleCue);
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
   const [editingTextLayer, setEditingTextLayer] = useState<'text' | 'subtitle' | null>(null);
+  const [stageMenuPos, setStageMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [cropMode, setCropMode] = useState(false);
+  const rotateDragRef = useRef<{ centerX: number; centerY: number; startAngle: number; origRotate: number } | null>(null);
+  const stageLongPressRef = useRef<number | null>(null);
   const shapeDragRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const lastTapRef = useRef<{ time: number; layer: 'text' | 'subtitle' | null }>({ time: 0, layer: null });
 
@@ -2007,13 +2014,25 @@ if ((exportAbortRef.current as string) === 'cancel') {
             </div>
           )}
 
-          {/* Additional Custom Text Layers */}
+          {/* Additional Custom Text Layers (tap/drag/right-click selectable) */}
           {!textHidden && textLayers.filter((tl) => !tl.hidden).map((tl) => (
             <div
               key={tl.id}
-              className="pointer-events-none absolute w-max max-w-[90%] select-none px-1.5 py-0.5 text-center font-bold tracking-tight"
+              onClick={(e) => {
+                e.stopPropagation();
+                pickLayer('text');
+                useTimelineStore.getState().selectTextLayer(tl.id);
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                pickLayer('text');
+                useTimelineStore.getState().selectTextLayer(tl.id);
+                setStageMenuPos({ x: e.clientX, y: e.clientY });
+              }}
+              className="pointer-events-auto absolute w-max max-w-[90%] cursor-move select-none px-1.5 py-0.5 text-center font-bold tracking-tight"
               style={{
-                zIndex: getLayerZ('text') + 1,
+                zIndex: getLayerZ('text') + 2,
                 left: `${50 + tl.x}%`,
                 top: `${50 + tl.y}%`,
                 transform: `translate(-50%, -50%) scale(${tl.sizePct / 100})`,
@@ -2031,7 +2050,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
           {!subtitleHidden && shownSubtitle && (
             <div
               ref={subtitleRef}
-              className="pointer-events-none absolute w-max max-w-[88%] select-none rounded-xl border px-3 py-1.5 text-center text-[11px] font-semibold shadow-lg sm:text-sm"
+              className={`pointer-events-none absolute w-max max-w-[88%] select-none text-center text-[11px] font-semibold sm:text-sm ${preview.glassOpacity > 0 ? "rounded-xl border px-3 py-1.5 shadow-lg" : "px-1 py-0.5"}`}
               style={{
                 zIndex: getLayerZ('subtitle'),
                 left: `${50 + subtitleT.x}%`,
@@ -2156,6 +2175,40 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
           <div
             ref={touchPadRef}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setStageMenuPos({
+                x: Math.max(12, Math.min(window.innerWidth - 200, e.clientX - 60)),
+                y: Math.max(12, Math.min(window.innerHeight - 260, e.clientY - 12)),
+              });
+            }}
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (!t || e.touches.length > 1) return;
+              if (stageLongPressRef.current) window.clearTimeout(stageLongPressRef.current);
+              const cx = t.clientX;
+              const cy = t.clientY;
+              stageLongPressRef.current = window.setTimeout(() => {
+                setStageMenuPos({
+                  x: Math.max(12, Math.min(window.innerWidth - 200, cx - 60)),
+                  y: Math.max(12, Math.min(window.innerHeight - 260, cy - 12)),
+                });
+                stageLongPressRef.current = null;
+              }, 550);
+            }}
+            onTouchMove={() => {
+              if (stageLongPressRef.current) {
+                window.clearTimeout(stageLongPressRef.current);
+                stageLongPressRef.current = null;
+              }
+            }}
+            onTouchEnd={() => {
+              if (stageLongPressRef.current) {
+                window.clearTimeout(stageLongPressRef.current);
+                stageLongPressRef.current = null;
+              }
+            }}
             onClick={() => {
               if (selectedShapeId) setSelectedShapeId(null);
               const now = Date.now();
@@ -2332,12 +2385,227 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
               {!currentLocked && (
                 <>
+                  {/* 4 Corner Resize Handles */}
                   <span className="absolute -top-1.5 -left-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
                   <span className="absolute -top-1.5 -right-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
                   <span className="absolute -bottom-1.5 -left-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
                   <span className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
+
+                  {/* Interactive Rotate Handle */}
+                  <button
+                    type="button"
+                    title="Drag to rotate"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      const stage = stageRef.current;
+                      if (!stage) return;
+                      const sr = stage.getBoundingClientRect();
+                      const centerX = sr.left + selectionBox.left + selectionBox.width / 2;
+                      const centerY = sr.top + selectionBox.top + selectionBox.height / 2;
+                      const startAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX) * (180 / Math.PI);
+                      rotateDragRef.current = {
+                        centerX,
+                        centerY,
+                        startAngle,
+                        origRotate: currentTransform.rotate,
+                      };
+                    }}
+                    onPointerMove={(e) => {
+                      const d = rotateDragRef.current;
+                      if (!d) return;
+                      e.stopPropagation();
+                      const ang = Math.atan2(e.clientY - d.centerY, e.clientX - d.centerX) * (180 / Math.PI);
+                      let next = Math.round(d.origRotate + (ang - d.startAngle));
+                      if (Math.abs(next) < 3) next = 0;
+                      applyTransformGesture(selectedLayer, { rotate: next });
+                    }}
+                    onPointerUp={(e) => {
+                      if (rotateDragRef.current) {
+                        e.stopPropagation();
+                        rotateDragRef.current = null;
+                      }
+                    }}
+                    onPointerCancel={() => { rotateDragRef.current = null; }}
+                    className="pointer-events-auto absolute -top-9 left-1/2 flex h-6 w-6 -translate-x-1/2 cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" />
+                  </button>
+
+                  {/* Quick Crop + Reset + Delete pill on selection box */}
+                  <div className="pointer-events-auto absolute -bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-white/25 bg-black/85 px-1.5 py-0.5 text-[9px] text-white shadow-lg backdrop-blur-md">
+                    {(selectedLayer === 'video' || selectedLayer === 'image') && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCropMode((v) => !v);
+                        }}
+                        className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold ${cropMode ? 'bg-[#0A84FF] text-white' : 'hover:bg-white/15'}`}
+                      >
+                        <Crop className="h-2.5 w-2.5" /> Crop
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        applyTransformGesture(selectedLayer, { rotate: (currentTransform.rotate + 90) % 360 });
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold hover:bg-white/15"
+                      title="Rotate 90°"
+                    >
+                      <RotateCw className="h-2.5 w-2.5" /> {Math.round(currentTransform.rotate)}°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        resetLayer(selectedLayer);
+                      }}
+                      className="cursor-pointer rounded-full p-0.5 hover:bg-white/15"
+                      title="Center & reset"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" />
+                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteSelected();
+                        }}
+                        className="cursor-pointer rounded-full p-0.5 text-red-400 hover:bg-red-500/25"
+                        title="Delete layer"
+                      >
+                        <Trash2 className="h-2.5 w-2.5" />
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
+            </div>
+          )}
+
+          {/* Inline Crop Slider Bar when Crop Mode is toggled */}
+          {cropMode && (selectedLayer === 'video' || selectedLayer === 'image') && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-x-2 bottom-2 z-[75] flex flex-col gap-1.5 rounded-xl border border-[#0A84FF]/60 bg-black/90 p-2 text-[9px] text-white shadow-2xl backdrop-blur-md"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-bold uppercase text-[#A6D1FF]">Crop {LAYER_LABELS[selectedLayer]}</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => useTimelineStore.getState().resetCropMask(selectedLayer)}
+                    className="cursor-pointer rounded bg-white/15 px-1.5 py-0.5 font-semibold"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCropMode(false)}
+                    className="cursor-pointer rounded bg-[#0A84FF] px-2 py-0.5 font-bold"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {(['cropTop', 'cropBottom', 'cropLeft', 'cropRight'] as const).map((k) => {
+                  const val = cropMask?.[selectedLayer]?.[k] ?? 0;
+                  return (
+                    <label key={k} className="flex items-center gap-1">
+                      <span className="w-8 capitalize opacity-75">{k.replace('crop', '')}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={40}
+                        value={val}
+                        onChange={(e) => useTimelineStore.getState().updateCropMask(selectedLayer, { [k]: Number(e.target.value) })}
+                        className="min-w-0 flex-1 accent-[#0A84FF]"
+                      />
+                      <span className="w-6 text-right tabular-nums">{val}%</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Stage Long-Press / Right-Click Context Menu */}
+          {stageMenuPos && (
+            <div
+              className="fixed inset-0 z-[210]"
+              onClick={() => setStageMenuPos(null)}
+              onContextMenu={(e) => { e.preventDefault(); setStageMenuPos(null); }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="hzf-glass-card fixed flex w-48 flex-col gap-1 p-2 shadow-2xl"
+                style={{
+                  left: stageMenuPos.x,
+                  top: stageMenuPos.y,
+                  backgroundColor: 'rgba(18, 22, 32, 0.98)',
+                }}
+              >
+                <div className="flex items-center justify-between px-1 pb-0.5 text-[10px] font-bold" style={{ color: '#A6D1FF' }}>
+                  <span>{LAYER_LABELS[selectedLayer]}</span>
+                  <button type="button" onClick={() => setStageMenuPos(null)} className="cursor-pointer opacity-70"><X className="h-3 w-3" /></button>
+                </div>
+                {currentIsVisual && currentTransform && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => { applyTransformGesture(selectedLayer, { rotate: (currentTransform.rotate + 90) % 360 }); setStageMenuPos(null); }}
+                      className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[11px] font-semibold"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" /> Rotate 90°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { resetLayer(selectedLayer); setStageMenuPos(null); }}
+                      className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[11px] font-semibold"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Center & Reset
+                    </button>
+                  </>
+                )}
+                {(selectedLayer === 'video' || selectedLayer === 'image') && (
+                  <button
+                    type="button"
+                    onClick={() => { setCropMode(true); setStageMenuPos(null); }}
+                    className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[11px] font-semibold"
+                  >
+                    <Crop className="h-3.5 w-3.5" /> Crop / Mask
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => { handleToggleHide(); setStageMenuPos(null); }}
+                  className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[11px] font-semibold"
+                >
+                  {currentHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                  {currentHidden ? 'Show Layer' : 'Hide Layer'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { handleToggleLock(); setStageMenuPos(null); }}
+                  className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-[11px] font-semibold"
+                >
+                  {currentLocked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {currentLocked ? 'Unlock Layer' : 'Lock Layer'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canDelete}
+                  onClick={() => { handleDeleteSelected(); setStageMenuPos(null); }}
+                  className="flex cursor-pointer items-center gap-2 rounded-full bg-red-500/80 px-2.5 py-1.5 text-left text-[11px] font-bold text-white disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete Layer
+                </button>
+              </div>
             </div>
           )}
         </div>
