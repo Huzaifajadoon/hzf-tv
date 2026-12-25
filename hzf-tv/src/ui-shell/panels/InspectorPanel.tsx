@@ -366,7 +366,7 @@ export function InspectorPanel() {
                       style={{
                         borderColor: videoFit === 'cover' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                         backgroundColor: videoFit === 'cover' ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                        color: videoFit === 'cover' ? '#0A0A0C' : 'var(--hzf-text)',
+                        color: videoFit === 'cover' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
                       }}
                     >
                       Fill (Cover)
