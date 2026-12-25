@@ -1,4 +1,3 @@
-```react
 import { Eye, EyeOff, Lock, Plus, RotateCcw, Trash2, Unlock, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import { useKeyframeStore } from '../../stores/keyframeStore';
@@ -616,4 +615,3 @@ export function InspectorPanel() {
 }
 
 export default InspectorPanel;
-```
