@@ -1629,14 +1629,18 @@ if ((exportAbortRef.current as string) === 'cancel') {
               onLoad={measureSelectionBox}
               className="pointer-events-none absolute z-10 h-auto max-h-full w-auto max-w-full select-none object-contain"
               style={{
-                left: `${50 + imageT.x}%`,
-                top: `${50 + imageT.y}%`,
-                transform: `translate(-50%, -50%) scale(${imageT.scale})`,
+                left: `${50 + imageT.x + kfX('image')}%`,
+                top: `${50 + imageT.y + kfY('image')}%`,
+                transform: `translate(-50%, -50%) scale(${imageT.scale * kfScale('image')}) rotate(${kfRot('image')}deg)`,
                 mixBlendMode: imageTrack?.blendMode ?? 'normal',
-                opacity: ((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000,
-                clipPath: buildClipPath(cropMask?.image),
-                WebkitTouchCallout: 'none',
-              }}
+                opacity: (((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000) * kfOp('image'),
+                clipPath: buildClipPath({
+                  maskShape: cropMask?.image?.maskShape ?? 'none',
+                  cropTop: evaluateKeyframeValue(keyframes, 'image', 'cropTop', currentTime, cropMask?.image?.cropTop ?? 0),
+                  cropBottom: evaluateKeyframeValue(keyframes, 'image', 'cropBottom', currentTime, cropMask?.image?.cropBottom ?? 0),
+                  cropLeft: evaluateKeyframeValue(keyframes, 'image', 'cropLeft', currentTime, cropMask?.image?.cropLeft ?? 0),
+                  cropRight: evaluateKeyframeValue(keyframes, 'image', 'cropRight', currentTime, cropMask?.image?.cropRight ?? 0),
+                }),
             />
           )}
 
