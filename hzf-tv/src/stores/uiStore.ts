@@ -126,7 +126,7 @@ export const useUiStore = create<UiState>()(
       },
     }),
     {
-      name: 'hzf-tv-ui-v2',
+      name: 'hzf-tv-ui-v3',
       partialize: (state) => ({
         mode: state.mode,
         theme: state.theme,
