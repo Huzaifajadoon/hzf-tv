@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Lock, Unlock } from 'lucide-react';
+import { Eye, EyeOff, Lock, RotateCcw, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
