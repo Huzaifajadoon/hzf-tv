@@ -41,7 +41,7 @@ export function TopBar() {
             color: 'var(--hzf-accent-ink, #FFFFFF)',
           }}
         >
-          HZ
+        JA
         </div>
         <div className="flex min-w-0 flex-col">
           <div className="flex items-center gap-1.5">
