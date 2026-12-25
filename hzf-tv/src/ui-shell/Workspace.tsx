@@ -183,9 +183,9 @@ export function Workspace() {
         <div
           className="relative z-10 flex shrink-0 flex-col overflow-hidden border-b"
           style={{
-            height: activeDock === 'edit' ? '50%' : '40%',
-            minHeight: '220px',
-            maxHeight: '420px',
+            height: activeDock === 'edit' ? '55%' : '44%',
+            minHeight: '250px',
+            maxHeight: '460px',
             borderColor: 'var(--hzf-border)',
             backgroundColor: 'rgba(6, 8, 12, 0.78)',
           }}
