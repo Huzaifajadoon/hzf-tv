@@ -474,9 +474,12 @@ export function TimelinePanel() {
                       >
                         {label}
                       </span>
-                    )}
+                                       )}
+                  </div>
+                )}
 
                 {/* Live Playhead */}
+                
                 <div
                   className="pointer-events-none absolute top-0 bottom-0 w-[2px]"
                   style={{ left: `${pct}%`, backgroundColor: 'var(--hzf-playhead)' }}
