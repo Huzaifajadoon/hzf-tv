@@ -15,6 +15,7 @@ import {
 import { type ChangeEvent, useRef, useState } from 'react';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { IosColorPicker } from '../../components/IosColorPicker';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { BlendModeValue } from '../../types/studio';
@@ -558,13 +559,29 @@ export function TranscriptPanel() {
             <Type className="h-3.5 w-3.5" /> Fonts ({customFont})
           </span>
           <div className="flex items-center gap-1.5">
-            <input
-              type="color"
+            <IosColorPicker
+              label="Text"
               value={subColor}
-              onChange={(e) => setSubColor(e.target.value)}
-              className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
-              title="Caption text color"
+              onChange={setSubColor}
+              defaultValue="#FFFFFF"
+              align="right"
+              title="Subtitle text color"
             />
+            <button
+              type="button"
+              onClick={() =>
+                updateLayerPreview(
+                  preview.glassOpacity > 0
+                    ? { glassOpacity: 0, glassBlurPx: 0 }
+                    : { glassOpacity: 0.65, glassBlurPx: 10 },
+                  'Toggle subtitle box'
+                )
+              }
+              className={`cursor-pointer px-2 py-1 text-[10px] font-semibold ${preview.glassOpacity > 0 ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+              title="Subtitle background box is optional"
+            >
+              Box: {preview.glassOpacity > 0 ? 'On' : 'Off'}
+            </button>
             <button
               type="button"
               onClick={() => fontInputRef.current?.click()}
