@@ -55,7 +55,7 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const accent = ACCENT_OPTIONS.find((a) => [invalid URL] === accentId) ?? ACCENT_OPTIONS[0];
+    const accent = ACCENT_OPTIONS.find((a) => a.id === accentId) ?? ACCENT_OPTIONS[0];
     root.setAttribute('data-color-scheme', scheme);
     root.setAttribute('data-hzf-theme', theme.presetId);
 
