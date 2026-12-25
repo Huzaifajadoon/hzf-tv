@@ -123,7 +123,50 @@ function readVideoMeta(
     video.src = objectUrl;
   });
 }
-
+async function extractVideoFilmstrip(objectUrl: string, durationSec?: number): Promise<string[]> {
+  if (!durationSec || durationSec <= 0) return [];
+  const frames: string[] = [];
+  const count = 6;
+  const video = document.createElement('video');
+  video.preload = 'auto';
+  video.muted = true;
+  video.playsInline = true;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = window.setTimeout(() => reject(new Error('timeout')), 5000);
+      video.onloadeddata = () => { window.clearTimeout(t); resolve(); };
+      video.onerror = () => { window.clearTimeout(t); reject(new Error('err')); };
+      video.src = objectUrl;
+    });
+    if (!video.videoWidth || !video.videoHeight) return [];
+    const targetW = 88;
+    const targetH = Math.max(48, Math.round((video.videoHeight / video.videoWidth) * targetW));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return [];
+    for (let i = 0; i < count; i++) {
+      const time = Math.min(Math.max(0.05, (durationSec * (i + 0.5)) / count), Math.max(0.05, durationSec - 0.05));
+      await new Promise<void>((resolve) => {
+        const t = window.setTimeout(resolve, 1200);
+        video.onseeked = () => { window.clearTimeout(t); resolve(); };
+        try { video.currentTime = time; } catch { window.clearTimeout(t); resolve(); }
+      });
+      try {
+        ctx.drawImage(video, 0, 0, targetW, targetH);
+        frames.push(canvas.toDataURL('image/jpeg', 0.45));
+      } catch {}
+    }
+  } catch {
+    return frames;
+  } finally {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  }
+  return frames;
+}
 function readImageMeta(objectUrl: string): Promise<{ width?: number; height?: number }> {
   return new Promise((resolve) => {
     const img = document.createElement('img');
@@ -168,6 +211,7 @@ async function buildMediaItem(file: File): Promise<MediaItem | null> {
   let width: number | undefined;
   let height: number | undefined;
   let thumbnailUrl: string | undefined;
+  let filmstrip: string[] | undefined;
   let waveform: number[] | undefined;
 
   if (type === 'video') {
@@ -176,6 +220,7 @@ async function buildMediaItem(file: File): Promise<MediaItem | null> {
     width = meta.width;
     height = meta.height;
     thumbnailUrl = meta.thumbnailUrl;
+    filmstrip = await extractVideoFilmstrip(objectUrl, durationSec);
   } else if (type === 'image') {
     const meta = await readImageMeta(objectUrl);
     width = meta.width;
@@ -198,6 +243,7 @@ async function buildMediaItem(file: File): Promise<MediaItem | null> {
     isLocal: true,
     objectUrl,
     thumbnailUrl,
+    filmstrip,
     width,
     height,
     waveform,
