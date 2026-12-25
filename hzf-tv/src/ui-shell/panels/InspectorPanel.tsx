@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Cpu,
   Crop,
+  Download,
   Eye,
   EyeOff,
   Layers,
@@ -88,9 +89,47 @@ interface AudioSepModel {
   label: string;
   platform: string;
   size: string;
+  engine: 'eq' | 'mdx' | 'demucs' | 'onnx-manual';
+  modelKey?: string;
   stems: string[];
   note: string;
   repoUrl: string;
+}
+
+interface SeparatedStemResult {
+  name: string;
+  url: string;
+}
+
+function encodeStereoWavBlob(left: Float32Array, right: Float32Array, sampleRate = 44100): Blob {
+  const numSamples = Math.min(left.length, right.length);
+  const buffer = new ArrayBuffer(44 + numSamples * 4);
+  const view = new DataView(buffer);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples * 4, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples * 4, true);
+  let pos = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const l = Math.max(-1, Math.min(1, left[i]));
+    const r = Math.max(-1, Math.min(1, right[i]));
+    view.setInt16(pos, l < 0 ? l * 0x8000 : l * 0x7fff, true);
+    view.setInt16(pos + 2, r < 0 ? r * 0x8000 : r * 0x7fff, true);
+    pos += 4;
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
 }
 
 const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
@@ -99,6 +138,7 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'Quick EQ',
     platform: 'Built-in DSP',
     size: '0 MB · Instant',
+    engine: 'eq',
     stems: ['Original', 'Voice Only', 'Music Boost', 'Denoise'],
     note: 'Instant browser EQ filter presets — zero download.',
     repoUrl: '',
@@ -108,6 +148,8 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'UVR Kara 2',
     platform: 'web-audio-separation',
     size: '~30 MB · 1x',
+    engine: 'mdx',
+    modelKey: 'UVR_MDXNET_KARA_2',
     stems: ['Vocals', 'Instrumental'],
     note: 'MDXNet Karaoke — fastest for phones, keeps backing vocals.',
     repoUrl: 'https://github.com/incidentist/web-audio-separation',
@@ -117,6 +159,8 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'UVR Voc FT',
     platform: 'web-audio-separation',
     size: '~67 MB · 1x',
+    engine: 'mdx',
+    modelKey: 'UVR-MDX-NET-Voc_FT',
     stems: ['Vocals', 'Instrumental'],
     note: 'Removes lead + backing vocals cleanly.',
     repoUrl: 'https://github.com/incidentist/web-audio-separation',
@@ -126,6 +170,8 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'Kim Vocal 2',
     platform: 'web-audio-separation',
     size: '~67 MB · 1x',
+    engine: 'mdx',
+    modelKey: 'Kim_Vocal_2',
     stems: ['Vocals', 'Instrumental'],
     note: 'Aggressive studio vocal isolation.',
     repoUrl: 'https://github.com/incidentist/web-audio-separation',
@@ -135,6 +181,8 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'UVR Main',
     platform: 'web-audio-separation',
     size: '~67 MB · 1x',
+    engine: 'mdx',
+    modelKey: 'UVR_MDXNET_Main',
     stems: ['Vocals', 'Instrumental'],
     note: 'Balanced general-purpose vocal/music split.',
     repoUrl: 'https://github.com/incidentist/web-audio-separation',
@@ -144,6 +192,7 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'Demucs HT',
     platform: 'demucs-web',
     size: '~172 MB · 4-Stem',
+    engine: 'demucs',
     stems: ['Vocals', 'Drums', 'Bass', 'Other'],
     note: 'Meta HTDemucs ONNX (44.1 kHz stereo, WebGPU/WASM).',
     repoUrl: 'https://github.com/timcsy/demucs-web',
@@ -153,8 +202,9 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'Demucs 6-Stem',
     platform: 'demucs-onnx',
     size: '~258 MB · 6-Stem',
+    engine: 'onnx-manual',
     stems: ['Vocals', 'Drums', 'Bass', 'Guitar', 'Piano', 'Other'],
-    note: 'StemSplit 6-stem ONNX incl. guitar & piano.',
+    note: 'StemSplit 6-stem ONNX (EQ preview; standalone Hugging Face weights).',
     repoUrl: 'https://pypi.org/project/demucs-onnx/',
   },
   {
@@ -162,8 +212,9 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     label: 'Demucs FT',
     platform: 'demucs-onnx',
     size: '~316 MB · Max',
+    engine: 'onnx-manual',
     stems: ['Vocals', 'Drums', 'Bass', 'Other'],
-    note: 'Specialist fine-tuned ONNX stem model.',
+    note: 'Specialist fine-tuned ONNX (EQ preview; standalone Hugging Face weights).',
     repoUrl: 'https://pypi.org/project/demucs-onnx/',
   },
 ];
@@ -281,6 +332,9 @@ export function InspectorPanel() {
   const [sepModelId, setSepModelId] = useState<string>(AUDIO_SEPARATION_MODELS[0].id);
   const [sepStem, setSepStem] = useState<string>('Vocals');
   const [sepStatus, setSepStatus] = useState<string>('');
+  const [sepBusy, setSepBusy] = useState<boolean>(false);
+  const [sepProgress, setSepProgress] = useState<number>(0);
+  const [sepResults, setSepResults] = useState<SeparatedStemResult[]>([]);
   const audioFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -361,32 +415,121 @@ export function InspectorPanel() {
     setSepModelId(model.id);
     setSepStem(model.stems[0]);
     setSepStatus('');
+    setSepProgress(0);
   };
 
-  const handleRunAudioSeparation = () => {
-    if (activeSepModel.id === 'quick-eq') {
-      if (sepStem === 'Voice Only') applyVoiceSeparation('voice');
-      else if (sepStem === 'Music Boost') applyVoiceSeparation('music');
-      else if (sepStem === 'Denoise') applyVoiceSeparation('denoise');
-      else applyVoiceSeparation('off');
+  const applyEqPreviewForStem = (stem: string) => {
+    if (stem === 'Vocals' || stem === 'Voice Only') applyVoiceSeparation('voice');
+    else if (stem === 'Instrumental' || stem === 'Music Boost' || stem === 'Guitar' || stem === 'Piano') {
+      applyVoiceSeparation('music');
+    } else if (stem === 'Drums' || stem === 'Bass') {
+      setVoiceIso('music');
+      setAudio({ clarity: 30, bass: 8, treble: 1, volume: 110 });
+    } else if (stem === 'Denoise' || stem === 'Other') {
+      applyVoiceSeparation('denoise');
+    } else {
+      applyVoiceSeparation('off');
+    }
+  };
+
+  const handleRunAudioSeparation = async () => {
+    if (activeSepModel.engine === 'eq') {
+      applyEqPreviewForStem(sepStem);
       setSepStatus(`Applied instant ${sepStem} EQ filter (0 MB).`);
       return;
     }
 
-    // Apply closest live browser EQ preview while being honest about ONNX package requirement
-    if (sepStem === 'Vocals') applyVoiceSeparation('voice');
-    else if (sepStem === 'Instrumental' || sepStem === 'Music' || sepStem === 'Guitar' || sepStem === 'Piano') {
-      applyVoiceSeparation('music');
-    } else if (sepStem === 'Drums' || sepStem === 'Bass') {
-      setVoiceIso('music');
-      setAudio({ clarity: 30, bass: 8, treble: 1, volume: 110 });
-    } else {
-      applyVoiceSeparation('denoise');
+    if (activeSepModel.engine === 'onnx-manual') {
+      applyEqPreviewForStem(sepStem);
+      setSepStatus(
+        `Previewed "${sepStem}" with fast EQ. ${activeSepModel.label} uses standalone Hugging Face ONNX weights (use UVR or Demucs HT above for live in-browser splitting).`,
+      );
+      return;
     }
 
-    setSepStatus(
-      `Previewed "${sepStem}" with fast EQ. Full ${activeSepModel.label} (${activeSepModel.size}) neural split needs onnxruntime-web added to package.json to run in-browser.`,
-    );
+    const sourceUrl = activeAudio?.url;
+    if (!sourceUrl) {
+      setSepStatus('Import an audio file first (tap Import above), then run AI separation.');
+      return;
+    }
+
+    setSepBusy(true);
+    setSepProgress(5);
+    setSepResults([]);
+    setSepStatus(`Loading ${activeSepModel.label} engine in your browser (${activeSepModel.size})…`);
+
+    try {
+      const dynamicImport = new Function('u', 'return import(u)');
+
+      if (activeSepModel.engine === 'mdx' && activeSepModel.modelKey) {
+        const mod: any = await dynamicImport('https://esm.sh/web-audio-separation@0.3.1');
+        setSepProgress(20);
+        setSepStatus(`Downloading ${activeSepModel.modelKey} (${activeSepModel.size}, cached locally after 1st run)…`);
+        const separator = mod.createSeparator(activeSepModel.modelKey, {
+          mdx: { executionProviders: ['webgpu', 'wasm'] },
+        });
+        await separator.loadModel();
+        setSepProgress(60);
+        setSepStatus('Separating audio stems inside your browser…');
+        const stemUrls: string[] = await separator.separate(sourceUrl);
+        const mapped: SeparatedStemResult[] = stemUrls.map((url, idx) => ({
+          name: activeSepModel.stems[idx] ?? `Stem ${idx + 1}`,
+          url,
+        }));
+        setSepResults(mapped);
+        setSepProgress(100);
+        applyEqPreviewForStem(sepStem);
+        setSepStatus(`Done! ${mapped.length} separated stems ready to play or download below.`);
+      } else if (activeSepModel.engine === 'demucs') {
+        const ort: any = await dynamicImport('https://esm.sh/onnxruntime-web@1.31.1');
+        const demucsMod: any = await dynamicImport('https://esm.sh/demucs-web@1.0.2');
+        setSepProgress(15);
+        setSepStatus('Downloading Meta HTDemucs (~172 MB, cached locally after 1st run)…');
+        const processor = new demucsMod.DemucsProcessor({
+          ort,
+          sessionOptions: { enableCpuMemArena: false, enableMemPattern: false },
+          onDownloadProgress: (loaded: number, total: number) => {
+            if (total > 0) {
+              const pct = Math.min(55, Math.round(15 + (loaded / total) * 40));
+              setSepProgress(pct);
+            }
+          },
+          onProgress: (info: any) => {
+            const p = typeof info === 'number' ? info : info?.progress ?? 0;
+            setSepProgress(Math.min(95, Math.round(55 + p * 40)));
+            setSepStatus(`Separating 4 stems… ${Math.round(p * 100)}%`);
+          },
+        });
+        await processor.loadModel(demucsMod.CONSTANTS.DEFAULT_MODEL_URL);
+        setSepStatus('Decoding audio to 44.1 kHz stereo…');
+        const resp = await fetch(sourceUrl);
+        const arrayBuf = await resp.arrayBuffer();
+        const audioCtx = new AudioContext({ sampleRate: 44100 });
+        const decoded = await audioCtx.decodeAudioData(arrayBuf);
+        const left = decoded.getChannelData(0);
+        const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
+        const result = await processor.separate(left, right);
+        await audioCtx.close();
+
+        const mapped: SeparatedStemResult[] = (['vocals', 'drums', 'bass', 'other'] as const).map((k) => ({
+          name: k.charAt(0).toUpperCase() + k.slice(1),
+          url: URL.createObjectURL(encodeStereoWavBlob(result[k].left, result[k].right, 44100)),
+        }));
+        setSepResults(mapped);
+        setSepProgress(100);
+        applyEqPreviewForStem(sepStem);
+        setSepStatus('Done! 4 separated stems ready to play or download below.');
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'network or memory limit';
+      applyEqPreviewForStem(sepStem);
+      setSepStatus(
+        `Could not run ${activeSepModel.label} (${msg}). Applied ${sepStem} EQ preview instead (try UVR Kara 2 or Quick EQ 0 MB on phones).`,
+      );
+      setSepProgress(0);
+    } finally {
+      setSepBusy(false);
+    }
   };
 
   const canTransform = selected === 'video' || selected === 'image' || selected === 'text' || selected === 'subtitle';
@@ -749,7 +892,7 @@ export function InspectorPanel() {
             Icon={Music}
             open={openSec.voice}
             onToggle={() => toggleSec('voice')}
-            onReset={() => { setVoiceIso('off'); setSepModelId('quick-eq'); setSepStem('Original'); setSepStatus(''); resetAudio(); }}
+            onReset={() => { setVoiceIso('off'); setSepModelId('quick-eq'); setSepStem('Original'); setSepStatus(''); setSepProgress(0); setSepResults([]); resetAudio(); }}
           >
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-2">
@@ -829,14 +972,47 @@ export function InspectorPanel() {
 
                 <button
                   type="button"
-                  onClick={handleRunAudioSeparation}
-                  className="hzf-glass-pill-active inline-flex w-full cursor-pointer items-center justify-center gap-1.5 py-2 text-[10.5px] font-bold"
+                  disabled={sepBusy}
+                  onClick={() => { void handleRunAudioSeparation(); }}
+                  className="hzf-glass-pill-active inline-flex w-full cursor-pointer items-center justify-center gap-1.5 py-2 text-[10.5px] font-bold disabled:opacity-55"
                 >
                   <Cpu className="h-3.5 w-3.5" />
-                  {activeSepModel.id === 'quick-eq'
+                  {sepBusy
+                    ? `Separating… ${sepProgress}%`
+                    : activeSepModel.id === 'quick-eq'
                     ? `Apply ${sepStem} (0 MB)`
                     : `Separate ${sepStem} (${activeSepModel.label})`}
                 </button>
+
+                {sepProgress > 0 && sepBusy && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full transition-all duration-200"
+                      style={{ width: `${sepProgress}%`, backgroundColor: 'var(--hzf-accent)' }}
+                    />
+                  </div>
+                )}
+
+                {sepResults.length > 0 && (
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    {sepResults.map((stem) => (
+                      <div key={stem.name} className="rounded-xl border border-white/10 bg-white/5 p-2">
+                        <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold">
+                          <span>{stem.name}</span>
+                          <a
+                            href={stem.url}
+                            download={`${(activeAudio?.name || 'audio').replace(/\.[^.]+$/, '')}-${stem.name.toLowerCase()}.wav`}
+                            className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-0.5 text-[9px]"
+                            style={{ color: '#FFFFFF' }}
+                          >
+                            <Download className="h-2.5 w-2.5" /> WAV
+                          </a>
+                        </div>
+                        <audio controls src={stem.url} className="h-7 w-full" />
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <p className="text-[8.5px] leading-snug" style={{ color: 'var(--hzf-text-muted)' }}>
                   {activeSepModel.note}
@@ -897,7 +1073,7 @@ export function InspectorPanel() {
                 </label>
               </div>
               <p className="text-[9px] leading-relaxed" style={{ color: 'var(--hzf-text-muted)' }}>
-                WebGPU + multithreaded WASM cached locally via CacheStorage once onnxruntime-web is added to package.json. Quick EQ works instantly with 0 MB.
+                Loaded dynamically from CDN at runtime (zero package.json bloat) and cached locally via CacheStorage. Quick EQ works instantly with 0 MB.
               </p>
             </div>
           </AccordionSection>
