@@ -221,6 +221,28 @@ export const THEME_PRESETS: ThemeTokens[] = [
     mirroredLayout: false,
     waveformStyle: 'bars',
   },
+    {
+    presetId: 'nothing-os',
+    name: 'Nothing OS',
+    isLight: false,
+    bg: '#000000',
+    surface: '#0A0A0A',
+    surfaceAlt: '#161616',
+    border: '#2E2E2E',
+    text: '#FFFFFF',
+    textMuted: '#9E9E9E',
+    accent: '#D71921',
+    accentSecondary: '#FFFFFF',
+    playhead: '#D71921',
+    radiusPx: 14,
+    glassBlurPx: 12,
+    glassOpacity: 0.9,
+    density: 'balanced',
+    fontScalePct: 100,
+    rtlUi: false,
+    mirroredLayout: false,
+    waveformStyle: 'bars',
+  },
 ];
 
 export const DEFAULT_THEME = THEME_PRESETS[0];
