@@ -498,7 +498,7 @@ export function Workspace() {
           {mobileTab === 'transcript' && <TranscriptPanel />}
           {mobileTab === 'timeline' && <TimelinePanel />}
         </div>
-        <QuickActionBar />
+          {mobileTab === 'preview' && <QuickActionBar />}
         <nav
           className="grid shrink-0 grid-cols-5 gap-1 border-t px-2 py-1.5"
           style={{
