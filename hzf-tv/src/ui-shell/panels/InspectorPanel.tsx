@@ -24,6 +24,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { IosColorPicker } from '../../components/IosColorPicker';
 import { KeyframeControl } from '../../components/KeyframeControl';
 import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
 import type { ShapeKind } from '../../stores/keyframeStore';
@@ -986,6 +987,25 @@ export function InspectorPanel() {
               </>
             ) : (
               <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>Background Box (Optional)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateLayerPreview(
+                        preview.glassOpacity > 0
+                          ? { glassOpacity: 0, glassBlurPx: 0 }
+                          : { glassOpacity: 0.65, glassBlurPx: 10 },
+                        'Toggle subtitle box'
+                      )
+                    }
+                    className={`cursor-pointer px-2.5 py-1 text-[10px] font-semibold ${preview.glassOpacity > 0 ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                  >
+                    {preview.glassOpacity > 0 ? 'Box On' : 'Box Off'}
+                  </button>
+                </div>
+                {preview.glassOpacity > 0 && (
+                <>
                 <label className="flex flex-col gap-1 text-[10px]">
                   <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Box Darkness</span><span className="font-semibold">{Math.round(preview.glassOpacity * 100)}%</span></div>
                   <input
@@ -1008,28 +1028,23 @@ export function InspectorPanel() {
                     className="w-full"
                   />
                 </label>
+                </>
+                )}
               </div>
             )}
 
-            <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Text Color</span>
-              <div className="grid grid-cols-6 gap-1.5">
-                {COLOR_SWATCHES.map((c) => {
-                  const isActive = (activeCustom ? activeCustom.color : activeColor).toLowerCase() === c.toLowerCase();
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => {
-                        if (activeCustom) updateTextLayer(activeCustom.id, { color: c });
-                        else setColorFn(c);
-                      }}
-                      className={`h-6 cursor-pointer rounded-full border ${isActive ? 'ring-2 ring-[#0A84FF]' : ''}`}
-                      style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
-                    />
-                  );
-                })}
-              </div>
+              <IosColorPicker
+                label={selected === 'text' ? 'Text' : 'Sub'}
+                value={activeCustom ? activeCustom.color : activeColor}
+                defaultValue="#FFFFFF"
+                align="right"
+                onChange={(c) => {
+                  if (activeCustom) updateTextLayer(activeCustom.id, { color: c });
+                  else setColorFn(c);
+                }}
+              />
             </div>
           </div>
         </AccordionSection>
@@ -1074,24 +1089,32 @@ export function InspectorPanel() {
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-6 gap-1.5">
-              {COLOR_SWATCHES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setShapeColor(c)}
-                  className={`h-6 cursor-pointer rounded-full border ${shapeColor === c ? 'ring-2 ring-[#0A84FF]' : ''}`}
-                  style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
-                />
-              ))}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Shape Color</span>
+              <IosColorPicker
+                label="Fill"
+                value={shapeColor}
+                defaultValue="#0A84FF"
+                align="right"
+                onChange={setShapeColor}
+              />
             </div>
             {shapes.map((sh, i) => (
               <div key={sh.id} className="hzf-glass-card flex flex-col gap-2 p-2.5">
-                <div className="flex items-center justify-between text-[10px] font-semibold">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
                   <span>Shape {i + 1} · {sh.kind}</span>
-                  <button type="button" onClick={() => removeShape(sh.id)} className="cursor-pointer text-red-400">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <IosColorPicker
+                      value={sh.color}
+                      defaultValue="#0A84FF"
+                      align="right"
+                      onChange={(c) => updateShape(sh.id, { color: c })}
+                      title="Shape color"
+                    />
+                    <button type="button" onClick={() => removeShape(sh.id)} className="cursor-pointer text-red-400">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[10px]">
                   <label className="flex flex-col gap-0.5">
