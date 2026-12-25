@@ -73,3 +73,38 @@ nav {
   backdrop-filter: blur(var(--hzf-glass-blur, 18px)) saturate(160%);
   -webkit-backdrop-filter: blur(var(--hzf-glass-blur, 18px)) saturate(160%);
 }
+/* Distinct UI Personalities */
+[data-hzf-theme="apple-ios-dark"] button,
+[data-hzf-theme="apple-light"] button {
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-radius: 999px;
+}
+
+[data-hzf-theme="samsung-one-ui"] button {
+  border-radius: 26px;
+  font-weight: 600;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+[data-hzf-theme="pixel-material"] button {
+  border-radius: 999px;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-hzf-theme="nothing-os"],
+[data-hzf-theme="nothing-os"] body,
+[data-hzf-theme="nothing-os"] #root {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+[data-hzf-theme="nothing-os"] button {
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
