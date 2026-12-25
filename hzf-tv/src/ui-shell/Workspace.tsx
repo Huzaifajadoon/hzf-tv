@@ -4,7 +4,6 @@ import { Captions, Clock, Layers, Music, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useUiStore } from '../stores/uiStore';
 import type { MobileTab } from '../stores/uiStore';
-import { QuickActionBar } from './components/QuickActionBar';
 import { SmartTimeline } from './components/SmartTimeline';
 import { AudioPanel } from './panels/AudioPanel';
 import { ColorPanel } from './panels/ColorPanel';
@@ -91,7 +90,6 @@ export function Workspace() {
   const mobileTab = useUiStore((s) => s.mobileTab);
   const setMobileTab = useUiStore((s) => s.setMobileTab);
 
-  // Local state for new DaVinci Color & Audio tabs (no extra store file needed)
   const [extraTab, setExtraTab] = useState<'color' | 'audio' | null>(null);
 
   useEffect(() => {
@@ -180,16 +178,16 @@ export function Workspace() {
         <DockviewReact theme={themeDark} components={PANEL_COMPONENTS} onReady={onReady} />
       </div>
 
-      {/* Mobile: Liquid Glass DaVinci Layout (Clean Pinned Monitor + Active Panel + Floating Glass Dock) */}
+      {/* Mobile: Clean DaVinci + Liquid Glass stack (NO floating duplicate bars, NO empty black gap) */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
         <div
           className="relative z-10 flex shrink-0 flex-col overflow-hidden border-b"
           style={{
-            height: activeDock === 'edit' ? '45%' : '37%',
-            minHeight: '210px',
-            maxHeight: '380px',
+            height: activeDock === 'edit' ? '50%' : '40%',
+            minHeight: '220px',
+            maxHeight: '420px',
             borderColor: 'var(--hzf-border)',
-            backgroundColor: 'rgba(6, 8, 12, 0.72)',
+            backgroundColor: 'rgba(6, 8, 12, 0.78)',
           }}
         >
           <PreviewPanel />
@@ -202,18 +200,13 @@ export function Workspace() {
           {mobileTab === 'media' && !extraTab && <MediaPanel />}
           {extraTab === 'color' && <ColorPanel />}
           {extraTab === 'audio' && <AudioPanel />}
-          {!extraTab && mobileTab === 'preview' && (
-            <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto pt-1.5">
-              <SmartTimeline />
-              <QuickActionBar />
-            </div>
-          )}
+          {!extraTab && mobileTab === 'preview' && <SmartTimeline />}
           {!extraTab && mobileTab === 'inspector' && <InspectorPanel />}
           {!extraTab && mobileTab === 'transcript' && <TranscriptPanel />}
         </div>
 
         {/* Floating Apple Liquid Glass DaVinci Dock */}
-        <nav className="hzf-dock mx-2 mb-2 mt-1.5 flex shrink-0 items-center justify-around gap-1 p-1">
+        <nav className="hzf-dock mx-2 mb-2 mt-1 flex shrink-0 items-center justify-around gap-1 p-1">
           {dockItems.map(({ id, label, Icon }) => {
             const active = activeDock === id && !(mobileTab === 'media' && !extraTab);
             return (
