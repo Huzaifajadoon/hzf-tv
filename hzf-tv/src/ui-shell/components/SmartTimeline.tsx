@@ -301,6 +301,42 @@ export function SmartTimeline() {
         )}
       </div>
 
+      {selectedKey && (() => {
+        const selRow = rows.find((r) => r.rowKey === selectedKey);
+        if (!selRow) return null;
+        const targetTab = selRow.target === 'shape' ? 'shapes' : selRow.target;
+        return (
+          <div className="hzf-glass-card flex shrink-0 items-center justify-between gap-2 px-2.5 py-1.5">
+            <span className="truncate text-[10px] font-semibold" style={{ color: selRow.color }}>
+              Selected: {selRow.label}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: targetTab }));
+                  setMobileTab('inspector');
+                  setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: targetTab }));
+                  }, 60);
+                }}
+                className="hzf-glass-pill-active cursor-pointer px-2.5 py-1 text-[10px] font-bold"
+              >
+                Edit {selRow.label} ▸
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedKey(null)}
+                className="hzf-glass-pill cursor-pointer p-1"
+                title="Close"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {tip && (
         <div
           className="shrink-0 rounded-full px-3 py-1 text-center text-[10px] font-semibold"
