@@ -27,6 +27,7 @@ import {
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
+import { buildColorCssFilter, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
 import {
@@ -316,6 +317,8 @@ export function PreviewPanel() {
   const transforms = useLayerTransformStore((s) => s.transforms);
   const setTransform = useLayerTransformStore((s) => s.setTransform);
   const resetLayer = useLayerTransformStore((s) => s.resetLayer);
+  const colorGrade = useMediaEffectsStore((s) => s.color);
+  const colorFilterCss = buildColorCssFilter(colorGrade);
   const keyframes = useKeyframeStore((s) => s.keyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
   const updateShape = useKeyframeStore((s) => s.updateShape);
@@ -1688,6 +1691,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 left: `${50 + videoT.x + kfX('video')}%`,
                 top: `${50 + videoT.y + kfY('video')}%`,
                 transform: `translate(-50%, -50%) scale(${videoT.scale * kfScale('video')}) rotate(${kfRot('video')}deg)`,
+                filter: colorFilterCss,
                 mixBlendMode: videoTrack?.blendMode ?? 'normal',
                 opacity: videoHidden ? 0 : (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * kfOp('video'),
                 clipPath: buildClipPath({
@@ -1712,6 +1716,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 left: `${50 + imageT.x + kfX('image')}%`,
                 top: `${50 + imageT.y + kfY('image')}%`,
                 transform: `translate(-50%, -50%) scale(${imageT.scale * kfScale('image')}) rotate(${kfRot('image')}deg)`,
+                filter: colorFilterCss,
                 mixBlendMode: imageTrack?.blendMode ?? 'normal',
                 opacity: (((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000) * kfOp('image'),
                 clipPath: buildClipPath({
@@ -1848,6 +1853,15 @@ if ((exportAbortRef.current as string) === 'cancel') {
               <span className="truncate">{activeAudio.name}</span>
               {audioMuted && <span className="shrink-0 font-bold text-red-400">MUTE</span>}
             </div>
+          )}
+
+          {colorGrade.vignette > 0 && (
+            <div
+              className="pointer-events-none absolute inset-0 z-[35]"
+              style={{
+                background: `radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,${Math.min(0.85, colorGrade.vignette / 100).toFixed(2)}) 100%)`,
+              }}
+            />
           )}
 
           {preview.showSafeZone && (
