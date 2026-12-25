@@ -10,6 +10,7 @@ import { buildClipPath, useTimelineStore } from '../stores/timelineStore';
 import { useUiStore } from '../stores/uiStore';
 import type { MobileTab } from '../stores/uiStore';
 import { QuickActionBar } from './components/QuickActionBar';
+import { SmartTimeline } from './components/SmartTimeline';
 import { InspectorPanel } from './panels/InspectorPanel';
 import { MediaPanel } from './panels/MediaPanel';
 import { PreviewPanel } from './panels/PreviewPanel';
@@ -62,12 +63,7 @@ function ShapeLayer({ shape }: { shape: ShapeOverlay }) {
   }
   if (shape.kind === 'arrow') {
     return (
-      <svg
-        width={s * 1.3}
-        height={s * 0.6}
-        viewBox="0 0 130 60"
-        style={baseStyle}
-      >
+      <svg width={s * 1.3} height={s * 0.6} viewBox="0 0 130 60" style={baseStyle}>
         <line x1="6" y1="30" x2="108" y2="30" stroke={shape.color} strokeWidth="8" strokeLinecap="round" />
         <polyline
           points="86,10 116,30 86,50"
@@ -122,11 +118,7 @@ function ShapeLayer({ shape }: { shape: ShapeOverlay }) {
 function buildDefaultLayout(api: DockviewApi, mode: 'quick' | 'studio') {
   api.clear();
   if (mode === 'quick') {
-    const preview = api.addPanel({
-      id: 'preview',
-      component: 'preview',
-      title: 'Monitor',
-    });
+    const preview = api.addPanel({ id: 'preview', component: 'preview', title: 'Monitor' });
     api.addPanel({
       id: 'transcript',
       component: 'transcript',
@@ -137,11 +129,7 @@ function buildDefaultLayout(api: DockviewApi, mode: 'quick' | 'studio') {
     return;
   }
 
-  const preview = api.addPanel({
-    id: 'preview',
-    component: 'preview',
-    title: 'Monitor',
-  });
+  const preview = api.addPanel({ id: 'preview', component: 'preview', title: 'Monitor' });
   api.addPanel({
     id: 'media',
     component: 'media',
@@ -369,7 +357,6 @@ function MobileMiniPreview() {
           </span>
         )}
 
-        {/* Play / Size Controls */}
         <div className="absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -395,21 +382,18 @@ function MobileMiniPreview() {
         className="flex h-5 w-full cursor-ns-resize touch-none items-center justify-center"
         title="Drag to resize preview · Double-tap to auto-fit"
       >
-        <div
-          className="h-1 w-12 rounded-full"
-          style={{ backgroundColor: 'var(--hzf-border-strong)' }}
-        />
+        <div className="h-1 w-12 rounded-full" style={{ backgroundColor: 'var(--hzf-border-strong)' }} />
       </div>
     </div>
   );
 }
 
-const MOBILE_TABS: { id: MobileTab; label: string; Icon: any }[] = [
-  { id: 'media', label: 'Media', Icon: Film },
-  { id: 'preview', label: 'Monitor', Icon: Clapperboard },
+const SLIDE_DOCK_ITEMS: { id: MobileTab; label: string; Icon: any }[] = [
+  { id: 'preview', label: 'Edit', Icon: Clapperboard },
+  { id: 'media', label: 'Import', Icon: Film },
   { id: 'inspector', label: 'Blend', Icon: Sliders },
-  { id: 'transcript', label: 'Subs', Icon: Captions },
-  { id: 'timeline', label: 'Tracks', Icon: Layers },
+  { id: 'transcript', label: 'AI Subs', Icon: Captions },
+  { id: 'timeline', label: 'Cut', Icon: Layers },
 ];
 
 export function Workspace() {
@@ -466,7 +450,7 @@ export function Workspace() {
       }
       buildDefaultLayout(api, mode);
     },
-    [mode, savedLayoutJson, setSavedLayoutJson]
+    [mode, savedLayoutJson, setSavedLayoutJson],
   );
 
   useEffect(() => {
@@ -491,14 +475,10 @@ export function Workspace() {
       <div
         className={`hzf-dockview hidden min-h-0 flex-1 overflow-hidden md:block ${layoutLocked ? 'hzf-layout-locked' : ''}`}
       >
-        <DockviewReact
-          theme={themeDark}
-          components={PANEL_COMPONENTS}
-          onReady={onReady}
-        />
+        <DockviewReact theme={themeDark} components={PANEL_COMPONENTS} onReady={onReady} />
       </div>
 
-      {/* Mobile: Touch-Friendly Single-Pane Workspace with Auto-Fit & Drag Preview */}
+      {/* Mobile: Dynamic SmartTimeline + Sliding Apple Liquid Glass Dock (no fixed 5-tab bar) */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
         {(mobileTab === 'inspector' || mobileTab === 'transcript' || mobileTab === 'timeline') && (
           <MobileMiniPreview />
@@ -510,34 +490,43 @@ export function Workspace() {
           {mobileTab === 'transcript' && <TranscriptPanel />}
           {mobileTab === 'timeline' && <TimelinePanel />}
         </div>
-        {mobileTab === 'preview' && <QuickActionBar />}
-        <nav
-          className="grid shrink-0 grid-cols-5 gap-1 border-t px-2 py-1.5"
+
+        {mobileTab === 'preview' && (
+          <>
+            <SmartTimeline />
+            <QuickActionBar />
+          </>
+        )}
+
+        {/* Single Sleek Sliding Pill Dock */}
+        <div
+          className="mx-2 mb-2 flex shrink-0 items-center gap-1.5 overflow-x-auto rounded-full border p-1"
           style={{
             borderColor: 'var(--hzf-border)',
             backgroundColor: 'color-mix(in srgb, var(--hzf-surface) 84%, transparent)',
+            backdropFilter: 'blur(24px) saturate(190%)',
+            WebkitBackdropFilter: 'blur(24px) saturate(190%)',
           }}
         >
-          {MOBILE_TABS.map(({ id, label, Icon }) => {
+          {SLIDE_DOCK_ITEMS.map(({ id, label, Icon }) => {
             const active = mobileTab === id;
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => setMobileTab(id)}
-                className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold cursor-pointer"
                 style={{
-                  color: active ? '#FFFFFF' : 'var(--hzf-text-muted)',
+                  color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
                   backgroundColor: active ? 'var(--hzf-accent)' : 'transparent',
-                  boxShadow: active ? undefined : 'none',
                 }}
               >
-                <Icon className="h-4 w-4" strokeWidth={active ? 2.3 : 1.8} />
+                <Icon className="h-3.5 w-3.5" strokeWidth={active ? 2.3 : 1.8} />
                 <span>{label}</span>
               </button>
             );
           })}
-        </nav>
+        </div>
       </div>
     </>
   );
