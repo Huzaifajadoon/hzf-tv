@@ -63,9 +63,9 @@ async function decodeTo16kMono(url: string): Promise<Float32Array> {
 }
 
 const WHISPER_MODELS = [
-  { id: 'onnx-community/whisper-tiny.en', label: 'Tiny (Fast)', note: '~40 MB' },
-  { id: 'onnx-community/whisper-base.en', label: 'Base (Balanced)', note: '~75 MB' },
-  { id: 'onnx-community/whisper-small.en', label: 'Small (Accurate)', note: '~240 MB' },
+  { id: 'onnx-community/whisper-tiny.en', label: 'Small (Fast)', note: '~40 MB' },
+  { id: 'onnx-community/whisper-small.en', label: 'Medium', note: '~240 MB' },
+  { id: 'onnx-community/whisper-large-v3-turbo', label: 'Large v3', note: '~560 MB' },
 ];
 
 interface SubPreset {
@@ -154,7 +154,9 @@ export function TranscriptPanel() {
     try {
       const dynamicImport = new Function('u', 'return import(u)');
       const mod: any = await dynamicImport('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3');
+      const isLarge = whisperModel.includes('large');
       const transcriber = await mod.pipeline('automatic-speech-recognition', whisperModel, {
+        ...(isLarge ? { dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' } } : {}),
         progress_callback: (info: any) => {
           if (info?.status === 'progress' && typeof info.progress === 'number') {
             setAutoStatus(`Downloading model… ${Math.round(info.progress)}%`);
@@ -187,7 +189,7 @@ export function TranscriptPanel() {
         setAutoStatus('No clear speech detected in this clip.');
       }
     } catch (err: any) {
-      setAutoStatus(`AI error: ${err?.message || 'Try Tiny model or Voice Mic.'}`);
+      setAutoStatus(`AI error: ${err?.message || 'Try Small model or Voice Mic.'}`);
     } finally {
       setAiBusy(false);
     }
@@ -203,7 +205,7 @@ export function TranscriptPanel() {
     const w = window as any;
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setAutoStatus('Voice mic is not supported in this browser. Use AI Video or Script AI.');
+      setAutoStatus('Voice mic is not supported in this browser. Use Video AI or Script.');
       return;
     }
     try {
