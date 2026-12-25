@@ -293,13 +293,13 @@ export function SmartTimeline() {
             className="relative flex min-w-0 flex-1 touch-none flex-col gap-1.5 select-none"
           >
             {/* Time Ruler */}
-            <div className="relative h-3.5 w-full border-b border-white/10">
+            <div className="relative h-4 w-full border-b border-white/10">
               {ticks.map((tk) => (
                 <span
                   key={tk.label}
-                  className="absolute top-0 -translate-x-1/2 text-[9px] tabular-nums"
+                  className="absolute top-0 text-[9px] tabular-nums"
                   style={{
-                    left: `${tk.pct === 0 ? 4 : tk.pct === 100 ? 96 : tk.pct}%`,
+                    left: `${tk.pct === 0 ? 3 : tk.pct === 100 ? 90 : tk.pct - 3}%`,
                     color: 'var(--hzf-text-muted)',
                   }}
                 >
