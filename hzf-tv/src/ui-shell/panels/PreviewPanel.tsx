@@ -1509,6 +1509,29 @@ if ((exportAbortRef.current as string) === 'cancel') {
           )}
         </div>
       )}
+            <div className="flex items-center justify-end gap-1.5 px-1 py-1">
+        <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>BG</span>
+        {['#000000', '#FFFFFF', '#18181B'].map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => pickBg(c)}
+            title={`Background ${c}`}
+            className="h-5 w-5 rounded-full border cursor-pointer"
+            style={{
+              background: c,
+              borderColor: canvasBg === c ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+            }}
+          />
+        ))}
+        <input
+          type="color"
+          value={canvasBg.startsWith('#') ? canvasBg : '#000000'}
+          onChange={(e) => pickBg(e.target.value)}
+          title="Custom background color"
+          className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+        />
+      </div>
 
       {/* True-Ratio Stage */}
       <div
