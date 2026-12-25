@@ -127,7 +127,7 @@ interface ProjectState {
 export const useProjectStore = create<ProjectState>()(
   persist(
     (set, get) => ({
-      projectName: 'Untitled HZF Project',
+      projectName: 'Untitled Jadoon Project',
       assets: [
         {
           id: 'sample-1',
