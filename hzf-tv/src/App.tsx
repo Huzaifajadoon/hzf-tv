@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useUiStore } from './stores/uiStore';
 import { ACCENT_OPTIONS, type AppearanceMode, ThemeDrawer } from './ui-shell/ThemeDrawer';
 import { TopBar } from './ui-shell/TopBar';
 import { Workspace } from './ui-shell/Workspace';
@@ -27,6 +28,7 @@ function readAccentId(): string {
 }
 
 export function App() {
+  const theme = useUiStore((s) => s.theme);
   const [sysScheme, setSysScheme] = useState<'dark' | 'light'>(getSystemScheme);
   const [appearance, setAppearance] = useState<AppearanceMode>(readAppearance);
   const [accentId, setAccentId] = useState<string>(readAccentId);
@@ -53,16 +55,22 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const accent = ACCENT_OPTIONS.find((a) => a.id === accentId) ?? ACCENT_OPTIONS[0];
+    const accent = ACCENT_OPTIONS.find((a) => [invalid URL] === accentId) ?? ACCENT_OPTIONS[0];
     root.setAttribute('data-color-scheme', scheme);
-    root.setAttribute('data-hzf-theme', scheme === 'light' ? 'apple-light' : 'apple-ios-dark');
+    root.setAttribute('data-hzf-theme', theme.presetId);
+
+    root.style.setProperty('--hzf-radius', `${theme.radiusPx}px`);
+    root.style.setProperty('--hzf-radius-sm', `${Math.max(2, Math.round(theme.radiusPx * 0.64))}px`);
+    root.style.setProperty('--hzf-glass-blur', `${theme.glassBlurPx}px`);
+    root.style.setProperty('--hzf-playhead', theme.playhead);
+
     root.style.setProperty('--hzf-accent', scheme === 'light' ? accent.light : accent.dark);
     root.style.setProperty('--hzf-accent-top', scheme === 'light' ? accent.lightTop : accent.darkTop);
     root.style.setProperty('--hzf-accent-bottom', scheme === 'light' ? accent.lightBottom : accent.darkBottom);
     root.style.setProperty('--hzf-accent-ink', scheme === 'light' ? accent.lightInk : accent.darkInk);
     root.style.setProperty('--hzf-accent-glow', accent.glow);
-    root.dir = 'ltr';
-  }, [scheme, accentId]);
+    root.dir = theme.rtlUi ? 'rtl' : 'ltr';
+  }, [scheme, accentId, theme]);
 
   return (
     <div
