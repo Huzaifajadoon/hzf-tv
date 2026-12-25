@@ -456,6 +456,8 @@ export function PreviewPanel() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [exportState, setExportState] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportRes, setExportRes] = useState<'720p' | '1080p'>('720p');
   const [exportPct, setExportPct] = useState(0);
   const [exportInfo, setExportInfo] = useState<{ url: string; filename: string; sizeMb: string } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -1028,7 +1030,9 @@ export function PreviewPanel() {
     setExportState('running');
     exportAbortRef.current = 'none';
 
-    const dims = EXPORT_DIMS[preview.aspectPreset];
+    const baseDims = EXPORT_DIMS[preview.aspectPreset];
+    const resMult = exportRes === '1080p' ? 1.5 : 1;
+    const dims = { w: Math.round(baseDims.w * resMult), h: Math.round(baseDims.h * resMult) };
     const canvas = document.createElement('canvas');
     canvas.width = dims.w;
     canvas.height = dims.h;
@@ -1574,35 +1578,88 @@ if ((exportAbortRef.current as string) === 'cancel') {
         />
       )}
 
-      {/* Aspect Switcher + Save Video Button */}
-      <div className="flex shrink-0 items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-1">
-          {(['16:9', '9:16', '1:1', '4:5'] as AspectPreset[]).map((ratio) => (
-            <button
-              key={ratio}
-              type="button"
-              onClick={() => updateLayerPreview({ aspectPreset: ratio }, `Switched canvas to ${ratio}`)}
-              className="rounded-[var(--hzf-radius-sm)] border px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
-              style={{
-                borderColor: preview.aspectPreset === ratio ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                backgroundColor: preview.aspectPreset === ratio ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-                color: preview.aspectPreset === ratio ? '#0A0A0C' : 'var(--hzf-text-muted)',
-              }}
-            >
-              {ratio}
-            </button>
-          ))}
+      {/* Compact Liquid Glass Monitor Toolbar: Ratio Dropdown + BG Color Wheel + Export Dropdown */}
+      <div className="relative flex shrink-0 items-center justify-between gap-2 px-1 text-xs">
+        <div className="flex items-center gap-1.5">
+          <select
+            value={preview.aspectPreset}
+            onChange={(e) => updateLayerPreview({ aspectPreset: e.target.value as AspectPreset }, `Switched canvas to ${e.target.value}`)}
+            aria-label="Screen format"
+            className="hzf-glass-pill cursor-pointer px-2.5 py-1 text-[11px] font-semibold outline-none"
+            style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'var(--hzf-text)' }}
+          >
+            <option value="9:16" className="bg-zinc-900">9:16 Reel</option>
+            <option value="16:9" className="bg-zinc-900">16:9 Wide</option>
+            <option value="1:1" className="bg-zinc-900">1:1 Square</option>
+            <option value="4:5" className="bg-zinc-900">4:5 Post</option>
+          </select>
+
+          <label
+            title="Canvas Background Color Wheel"
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold"
+          >
+            <span style={{ color: 'var(--hzf-text-muted)' }}>BG</span>
+            <span
+              className="h-4 w-4 rounded-full border border-white/35"
+              style={{ background: canvasBg }}
+            />
+            <input
+              type="color"
+              value={canvasBg.startsWith('#') ? canvasBg : '#000000'}
+              onChange={(e) => pickBg(e.target.value)}
+              className="sr-only"
+            />
+          </label>
         </div>
+
         <button
           type="button"
           disabled={exportState === 'running'}
-          onClick={() => void handleExportVideo()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-[var(--hzf-radius-sm)] px-2.5 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--hzf-accent)', color: '#FFFFFF' }}
+          onClick={() => setExportMenuOpen((v) => !v)}
+          className="hzf-glass-pill-active inline-flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
         >
           <Download className="h-3 w-3" />
-          Save Video
+          <span>Save ▾</span>
         </button>
+
+        {exportMenuOpen && (
+          <div
+            className="hzf-glass-card absolute top-9 right-1 z-[80] flex w-48 flex-col gap-2 p-2.5 shadow-2xl"
+            style={{ backgroundColor: 'rgba(18, 22, 32, 0.96)' }}
+          >
+            <div className="flex items-center justify-between text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
+              <span>Export Settings</span>
+              <button type="button" onClick={() => setExportMenuOpen(false)} className="cursor-pointer opacity-70 hover:opacity-100">
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {(['720p', '1080p'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setExportRes(r)}
+                  className={`cursor-pointer py-1 text-[10px] font-semibold ${exportRes === r ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <div className="text-[9px]" style={{ color: 'var(--hzf-text-muted)' }}>
+              {preview.aspectPreset} · {exportRes === '1080p' ? 'Full HD' : 'Fast HD'} · Auto WebM/MP4
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setExportMenuOpen(false);
+                void handleExportVideo();
+              }}
+              className="hzf-glass-pill-active w-full cursor-pointer py-1.5 text-[11px] font-bold"
+            >
+              Export Video
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Export Progress / Result Banner */}
@@ -1689,29 +1746,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
           )}
         </div>
       )}
-            <div className="flex items-center justify-end gap-1.5 px-1 py-1">
-        <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>BG</span>
-        {['#000000', '#FFFFFF', '#18181B'].map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => pickBg(c)}
-            title={`Background ${c}`}
-            className="h-5 w-5 rounded-full border cursor-pointer"
-            style={{
-              background: c,
-              borderColor: canvasBg === c ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-            }}
-          />
-        ))}
-        <input
-          type="color"
-          value={canvasBg.startsWith('#') ? canvasBg : '#000000'}
-          onChange={(e) => pickBg(e.target.value)}
-          title="Custom background color"
-          className="h-5 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
-        />
-      </div>
+
 
       {/* True-Ratio Stage */}
       <div
@@ -2159,9 +2194,9 @@ if ((exportAbortRef.current as string) === 'cancel') {
         </div>
       )}
 
-      {/* Layer Selector + Actions + Size */}
+      {/* Layer Selector + Actions + Size (Desktop only — mobile uses timeline track Eye/Lock buttons) */}
       <div
-        className="flex shrink-0 flex-col gap-1.5 rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px]"
+        className="hidden shrink-0 flex-col gap-1.5 rounded-[var(--hzf-radius-sm)] border px-2 py-1.5 text-[11px] md:flex"
         style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
         <div className="flex items-center gap-1 overflow-x-auto">
