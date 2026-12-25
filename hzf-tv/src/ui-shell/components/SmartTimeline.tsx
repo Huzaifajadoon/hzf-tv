@@ -1,6 +1,10 @@
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
+  Eye,
+  EyeOff,
+  Lock,
+  Unlock,
   Pause,
   Play,
   Plus,
@@ -58,6 +62,9 @@ export function SmartTimeline() {
   const trimEndTo = useTimelineStore((s) => s.trimEndTo);
   const toggleSegmentDeleted = useTimelineStore((s) => s.toggleSegmentDeleted);
   const resetCuts = useTimelineStore((s) => s.resetCuts);
+  const tracks = useTimelineStore((s) => s.tracks);
+  const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
+  const selectTrack = useTimelineStore((s) => s.selectTrack);
 
   const keyframes = useKeyframeStore((s) => s.keyframes);
   const removeKeyframe = useKeyframeStore((s) => s.removeKeyframe);
@@ -267,17 +274,61 @@ export function SmartTimeline() {
       {/* Real DaVinci / CapCut Multi-Track Timeline with Full-Height Playhead */}
       <div className="hzf-glass-card flex flex-col gap-1.5 p-2.5">
         <div className="flex items-start gap-2">
-          {/* Track Labels Column */}
-          <div className="flex w-14 shrink-0 flex-col gap-1.5 pt-5">
-            {rows.map((row) => (
-              <div
-                key={`lbl-${row.rowKey}`}
-                className="flex h-9 items-center text-[10px] font-semibold"
-                style={{ color: row.color }}
-              >
-                <span className="truncate">{row.label}</span>
-              </div>
-            ))}
+          {/* Track Labels Column with Eye & Lock */}
+          <div className="flex w-[78px] shrink-0 flex-col gap-1.5 pt-5">
+            {rows.map((row) => {
+              const trackId =
+                row.target === 'video'
+                  ? 'trk-video'
+                  : row.target === 'image'
+                    ? 'trk-image'
+                    : row.target === 'text'
+                      ? 'trk-text'
+                      : row.target === 'subtitle'
+                        ? 'trk-subtitle'
+                        : row.target === 'audio'
+                          ? 'trk-audio'
+                          : null;
+              const trk = trackId ? tracks.find((t) => t.id === trackId) : undefined;
+              return (
+                <div
+                  key={`lbl-${row.rowKey}`}
+                  onClick={() => trackId && selectTrack(trackId)}
+                  className="flex h-9 cursor-pointer items-center justify-between gap-1 pr-0.5 text-[10px] font-semibold"
+                  style={{ color: row.color }}
+                >
+                  <span className="truncate">{row.label}</span>
+                  {trk && (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleTrackFlag(trk.id, 'hidden');
+                        }}
+                        title={trk.hidden ? 'Show layer' : 'Hide layer'}
+                        className="cursor-pointer rounded p-0.5 hover:bg-white/10"
+                        style={{ color: trk.hidden ? '#FF9F0A' : 'var(--hzf-text-muted)' }}
+                      >
+                        {trk.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleTrackFlag(trk.id, 'locked');
+                        }}
+                        title={trk.locked ? 'Unlock layer' : 'Lock layer'}
+                        className="cursor-pointer rounded p-0.5 hover:bg-white/10"
+                        style={{ color: trk.locked ? 'var(--hzf-accent)' : 'var(--hzf-text-muted)' }}
+                      >
+                        {trk.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           {/* Scrubbable Lanes + Ruler + Yellow Playhead */}
