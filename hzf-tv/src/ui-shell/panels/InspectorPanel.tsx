@@ -201,7 +201,7 @@ export function InspectorPanel() {
       )}
 
       {/* Subtitle Box Controls */}
-      {selected === 'subtitle' ? (
+      {selected === 'subtitle' && (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
             <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
@@ -256,8 +256,7 @@ export function InspectorPanel() {
             />
           </label>
         </div>
-      ) : (
-        <>
+            )}
           {/* Opacity & Fill Sliders */}
           <label className="flex flex-col gap-1">
             <div className="flex justify-between text-[11px]">
@@ -431,8 +430,6 @@ export function InspectorPanel() {
               })}
             </div>
           </div>
-        </>
-      )}
     </div>
   );
 }
