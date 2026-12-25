@@ -1,4 +1,6 @@
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronRight,
   Cpu,
@@ -10,10 +12,9 @@ import {
   Lock,
   Move,
   Music,
-  Palette,
+  Plus,
   RotateCcw,
   Shapes as ShapesIcon,
-  Sliders,
   Sparkles,
   Trash2,
   Type,
@@ -23,12 +24,14 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { KeyframeControl } from '../../components/KeyframeControl';
 import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
 import type { ShapeKind } from '../../stores/keyframeStore';
 import { AUDIO_PRESETS, COLOR_PRESETS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTimelineStore } from '../../stores/timelineStore';
+import { useLayerTransformStore, type VisualLayerKey } from '../../stores/transformStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { BlendModeValue, MaskShape } from '../../types/studio';
 
@@ -54,8 +57,6 @@ const BLEND_OPTIONS: { value: BlendModeValue; label: string }[] = [
   { value: 'darken', label: 'Darken' },
   { value: 'soft-light', label: 'Soft Light' },
   { value: 'hard-light', label: 'Hard Light' },
-  { value: 'difference', label: 'Difference' },
-  { value: 'exclusion', label: 'Exclusion' },
   { value: 'hue', label: 'Hue' },
   { value: 'color', label: 'Color' },
   { value: 'luminosity', label: 'Bright' },
@@ -89,11 +90,10 @@ interface AudioSepModel {
   label: string;
   platform: string;
   size: string;
-  engine: 'eq' | 'mdx' | 'demucs' | 'onnx-manual';
+  engine: 'eq' | 'mdx' | 'demucs';
   modelKey?: string;
   stems: string[];
   note: string;
-  repoUrl: string;
 }
 
 interface SeparatedStemResult {
@@ -141,7 +141,6 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     engine: 'eq',
     stems: ['Original', 'Voice Only', 'Music Boost', 'Denoise'],
     note: 'Instant browser EQ filter presets — zero download.',
-    repoUrl: '',
   },
   {
     id: 'uvr-kara-2',
@@ -151,8 +150,7 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     engine: 'mdx',
     modelKey: 'UVR_MDXNET_KARA_2',
     stems: ['Vocals', 'Instrumental'],
-    note: 'MDXNet Karaoke — fastest for phones, keeps backing vocals.',
-    repoUrl: 'https://github.com/incidentist/web-audio-separation',
+    note: 'MDXNet Karaoke — fast vocal/music split on phones.',
   },
   {
     id: 'uvr-voc-ft',
@@ -162,30 +160,7 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     engine: 'mdx',
     modelKey: 'UVR-MDX-NET-Voc_FT',
     stems: ['Vocals', 'Instrumental'],
-    note: 'Removes lead + backing vocals cleanly.',
-    repoUrl: 'https://github.com/incidentist/web-audio-separation',
-  },
-  {
-    id: 'kim-vocal-2',
-    label: 'Kim Vocal 2',
-    platform: 'web-audio-separation',
-    size: '~67 MB · 1x',
-    engine: 'mdx',
-    modelKey: 'Kim_Vocal_2',
-    stems: ['Vocals', 'Instrumental'],
-    note: 'Aggressive studio vocal isolation.',
-    repoUrl: 'https://github.com/incidentist/web-audio-separation',
-  },
-  {
-    id: 'uvr-main',
-    label: 'UVR Main',
-    platform: 'web-audio-separation',
-    size: '~67 MB · 1x',
-    engine: 'mdx',
-    modelKey: 'UVR_MDXNET_Main',
-    stems: ['Vocals', 'Instrumental'],
-    note: 'Balanced general-purpose vocal/music split.',
-    repoUrl: 'https://github.com/incidentist/web-audio-separation',
+    note: 'Clean lead + backing vocal isolation.',
   },
   {
     id: 'demucs-ht',
@@ -195,27 +170,6 @@ const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
     engine: 'demucs',
     stems: ['Vocals', 'Drums', 'Bass', 'Other'],
     note: 'Meta HTDemucs ONNX (44.1 kHz stereo, WebGPU/WASM).',
-    repoUrl: 'https://github.com/timcsy/demucs-web',
-  },
-  {
-    id: 'demucs-6s',
-    label: 'Demucs 6-Stem',
-    platform: 'demucs-onnx',
-    size: '~258 MB · 6-Stem',
-    engine: 'onnx-manual',
-    stems: ['Vocals', 'Drums', 'Bass', 'Guitar', 'Piano', 'Other'],
-    note: 'StemSplit 6-stem ONNX (EQ preview; standalone Hugging Face weights).',
-    repoUrl: 'https://pypi.org/project/demucs-onnx/',
-  },
-  {
-    id: 'demucs-ft',
-    label: 'Demucs FT',
-    platform: 'demucs-onnx',
-    size: '~316 MB · Max',
-    engine: 'onnx-manual',
-    stems: ['Vocals', 'Drums', 'Bass', 'Other'],
-    note: 'Specialist fine-tuned ONNX (EQ preview; standalone Hugging Face weights).',
-    repoUrl: 'https://pypi.org/project/demucs-onnx/',
   },
 ];
 
@@ -225,6 +179,8 @@ function AccordionSection({
   open,
   onToggle,
   onReset,
+  onMoveUp,
+  onMoveDown,
   children,
 }: {
   title: string;
@@ -232,26 +188,45 @@ function AccordionSection({
   open: boolean;
   onToggle: () => void;
   onReset?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <div className="hzf-glass-card overflow-hidden">
+    <div className="hzf-glass-card shrink-0 overflow-hidden transition-all">
       <div
         onClick={onToggle}
         className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 select-none"
       >
-        <div className="flex items-center gap-2 text-[11px] font-semibold">
-          <Icon className="h-3.5 w-3.5" style={{ color: 'var(--hzf-accent)' }} />
-          <span>{title}</span>
+        <div className="flex min-w-0 items-center gap-2 text-[11px] font-semibold">
+          <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--hzf-accent)' }} />
+          <span className="truncate">{title}</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
+          {onMoveUp && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onMoveUp(); }}
+              title="Move section up"
+              className="cursor-pointer rounded p-0.5 opacity-60 hover:opacity-100"
+            >
+              <ArrowUp className="h-3 w-3" />
+            </button>
+          )}
+          {onMoveDown && (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onMoveDown(); }}
+              title="Move section down"
+              className="cursor-pointer rounded p-0.5 opacity-60 hover:opacity-100"
+            >
+              <ArrowDown className="h-3 w-3" />
+            </button>
+          )}
           {open && onReset && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onReset();
-              }}
+              onClick={(e) => { e.stopPropagation(); onReset(); }}
               className="hzf-glass-pill cursor-pointer px-2 py-0.5 text-[9px] font-semibold"
             >
               Reset
@@ -272,7 +247,20 @@ function AccordionSection({
 export function InspectorPanel() {
   const tracks = useTimelineStore((s) => s.tracks);
   const selectedTrackId = useTimelineStore((s) => s.selectedTrackId);
+  const trackOrder = useTimelineStore((s) => s.trackOrder);
+  const moveTrackOrder = useTimelineStore((s) => s.moveTrackOrder);
   const preview = useTimelineStore((s) => s.layerPreview);
+  const textColor = useTimelineStore((s) => s.textColor);
+  const setTextColor = useTimelineStore((s) => s.setTextColor);
+  const subColor = useTimelineStore((s) => s.subColor);
+  const setSubColor = useTimelineStore((s) => s.setSubColor);
+  const textLayers = useTimelineStore((s) => s.textLayers);
+  const activeTextLayerId = useTimelineStore((s) => s.activeTextLayerId);
+  const addTextLayer = useTimelineStore((s) => s.addTextLayer);
+  const updateTextLayer = useTimelineStore((s) => s.updateTextLayer);
+  const removeTextLayer = useTimelineStore((s) => s.removeTextLayer);
+  const selectTextLayer = useTimelineStore((s) => s.selectTextLayer);
+  const subtitleCues = useTimelineStore((s) => s.subtitleCues);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateTrackBlend = useTimelineStore((s) => s.updateTrackBlend);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
@@ -283,8 +271,11 @@ export function InspectorPanel() {
   const setVideoFit = useTimelineStore((s) => s.setVideoFit);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
 
+  const transforms = useLayerTransformStore((s) => s.transforms);
+  const setTransform = useLayerTransformStore((s) => s.setTransform);
+  const resetLayerTransform = useLayerTransformStore((s) => s.resetLayer);
+
   const keyframes = useKeyframeStore((s) => s.keyframes);
-  const addKeyframe = useKeyframeStore((s) => s.addKeyframe);
   const clearKeyframes = useKeyframeStore((s) => s.clearKeyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
   const addShape = useKeyframeStore((s) => s.addShape);
@@ -293,6 +284,9 @@ export function InspectorPanel() {
   const clearShapes = useKeyframeStore((s) => s.clearShapes);
 
   const currentTime = usePlaybackStore((s) => s.currentTime);
+  const fps = usePlaybackStore((s) => s.fps);
+  const setTime = usePlaybackStore((s) => s.setTime);
+
   const colorGrade = useMediaEffectsStore((s) => s.color);
   const setColor = useMediaEffectsStore((s) => s.setColor);
   const applyColorPreset = useMediaEffectsStore((s) => s.applyColorPreset);
@@ -304,8 +298,11 @@ export function InspectorPanel() {
   const resetAudio = useMediaEffectsStore((s) => s.resetAudio);
 
   const assets = useProjectStore((s) => s.assets);
+  const activeVideoId = useProjectStore((s) => s.activeVideoId);
+  const activeImageId = useProjectStore((s) => s.activeImageId);
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
-  const addLocalFiles = useProjectStore((s) => s.addLocalFiles);
+  const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
+  const addMediaItem = useProjectStore((s) => s.addMediaItem);
 
   const trackIdToTab = (id: string | null): TargetLayer => {
     if (id === 'trk-video') return 'video';
@@ -316,8 +313,17 @@ export function InspectorPanel() {
   };
 
   const [selected, setSelected] = useState<TargetLayer>(() => trackIdToTab(selectedTrackId));
+  const [sectionOrder, setSectionOrder] = useState<SectionKey[]>([
+    'transform',
+    'crop',
+    'blend',
+    'color',
+    'text',
+    'shapes',
+    'voice',
+  ]);
   const [openSec, setOpenSec] = useState<Record<SectionKey, boolean>>({
-    transform: false,
+    transform: true,
     crop: false,
     blend: false,
     color: false,
@@ -326,9 +332,6 @@ export function InspectorPanel() {
     voice: true,
   });
   const [shapeColor, setShapeColor] = useState('#0A84FF');
-  const [textColor, setTextColor] = useState('#FFFFFF');
-  const [textGradMode, setTextGradMode] = useState<'solid' | 'linear' | 'radial'>('solid');
-  const [voiceIso, setVoiceIso] = useState<'off' | 'voice' | 'music' | 'denoise'>('off');
   const [sepModelId, setSepModelId] = useState<string>(AUDIO_SEPARATION_MODELS[0].id);
   const [sepStem, setSepStem] = useState<string>('Vocals');
   const [sepStatus, setSepStatus] = useState<string>('');
@@ -357,13 +360,51 @@ export function InspectorPanel() {
   const toggleSec = (k: SectionKey) =>
     setOpenSec((prev) => ({ ...prev, [k]: !prev[k] }));
 
+  const moveSection = (key: SectionKey, dir: -1 | 1) => {
+    setSectionOrder((prev) => {
+      const idx = prev.indexOf(key);
+      const nextIdx = idx + dir;
+      if (idx === -1 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+      return copy;
+    });
+  };
+
   const meta = LAYER_TABS.find((t) => t.key === selected) ?? LAYER_TABS[0];
   const track = meta.trackId ? tracks.find((t) => t.id === meta.trackId) : undefined;
   const isLocked = (track?.locked ?? false) || (selected === 'subtitle' && brandLocked);
   const isHidden = track?.hidden ?? false;
 
-  const activeAudio = assets.find((a) => a.id === activeAudioId);
-  const audioTrack = tracks.find((t) => t.id === 'trk-audio');
+  const localVideos = assets.filter((a) => a.type === 'video' && a.isLocal && a.objectUrl);
+  const localImages = assets.filter((a) => a.type === 'image' && a.isLocal && a.objectUrl);
+  const localAudios = assets.filter((a) => a.type === 'audio' && a.isLocal && a.objectUrl);
+
+  const activeVideo = localVideos.find((a) => a.id === activeVideoId);
+  const activeImage = localImages.find((a) => a.id === activeImageId);
+  const activeAudio = localAudios.find((a) => a.id === activeAudioId);
+
+  const currentFrame = Math.round(currentTime * fps);
+  const zOrderKey = selected === 'voice' ? 'audio' : selected;
+  const zIdx = trackOrder.indexOf(zOrderKey);
+
+  // Unified effective value reader (matches PreviewPanel 100% — fixes 82% vs 100% bug!)
+  const getEffVal = (layer: VisualLayerKey, prop: 'scale' | 'rotate' | 'x' | 'y'): number => {
+    const base = transforms[layer];
+    const hasKf = keyframes.some((k) => k.target === layer && k.prop === prop);
+    if (prop === 'scale') {
+      return hasKf
+        ? evaluateKeyframeValue(keyframes, layer, 'scale', currentTime, base.scale * 100)
+        : Math.round(base.scale * 100);
+    }
+    if (prop === 'rotate') {
+      return hasKf ? evaluateKeyframeValue(keyframes, layer, 'rotate', currentTime, base.rotate) : base.rotate;
+    }
+    if (prop === 'x') {
+      return hasKf ? evaluateKeyframeValue(keyframes, layer, 'x', currentTime, base.x) : base.x;
+    }
+    return hasKf ? evaluateKeyframeValue(keyframes, layer, 'y', currentTime, base.y) : base.y;
+  };
 
   const currentBlend: BlendModeValue =
     selected === 'text' ? preview.blendMode : track?.blendMode ?? 'normal';
@@ -400,37 +441,39 @@ export function InspectorPanel() {
     }
   };
 
-  const applyVoiceSeparation = (mode: 'off' | 'voice' | 'music' | 'denoise') => {
-    setVoiceIso(mode);
-    if (mode === 'voice') setAudio({ clarity: 95, bass: -4, treble: 5, volume: 118 });
-    else if (mode === 'music') setAudio({ clarity: 20, bass: 6, treble: 2, volume: 105 });
-    else if (mode === 'denoise') setAudio({ clarity: 75, bass: -3, treble: -2, volume: 105 });
-    else resetAudio();
+  const handleImportAudioFile = (file: File) => {
+    const objectUrl = URL.createObjectURL(file);
+    addMediaItem(
+      {
+        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: file.name,
+        type: 'audio',
+        sizeLabel: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
+        addedAt: Date.now(),
+        isLocal: true,
+        objectUrl,
+      },
+      file,
+    );
+    setSepStatus(`Imported audio: ${file.name}`);
+  };
+
+  const applyEqPreviewForStem = (stem: string) => {
+    if (stem === 'Vocals' || stem === 'Voice Only') {
+      setAudio({ clarity: 95, bass: -4, treble: 5, volume: 118 });
+    } else if (stem === 'Instrumental' || stem === 'Music Boost') {
+      setAudio({ clarity: 20, bass: 6, treble: 2, volume: 105 });
+    } else if (stem === 'Drums' || stem === 'Bass') {
+      setAudio({ clarity: 30, bass: 8, treble: 1, volume: 110 });
+    } else if (stem === 'Denoise' || stem === 'Other') {
+      setAudio({ clarity: 75, bass: -3, treble: -2, volume: 105 });
+    } else {
+      resetAudio();
+    }
   };
 
   const activeSepModel =
     AUDIO_SEPARATION_MODELS.find((m) => m.id === sepModelId) ?? AUDIO_SEPARATION_MODELS[0];
-
-  const handleSelectSepModel = (model: AudioSepModel) => {
-    setSepModelId(model.id);
-    setSepStem(model.stems[0]);
-    setSepStatus('');
-    setSepProgress(0);
-  };
-
-  const applyEqPreviewForStem = (stem: string) => {
-    if (stem === 'Vocals' || stem === 'Voice Only') applyVoiceSeparation('voice');
-    else if (stem === 'Instrumental' || stem === 'Music Boost' || stem === 'Guitar' || stem === 'Piano') {
-      applyVoiceSeparation('music');
-    } else if (stem === 'Drums' || stem === 'Bass') {
-      setVoiceIso('music');
-      setAudio({ clarity: 30, bass: 8, treble: 1, volume: 110 });
-    } else if (stem === 'Denoise' || stem === 'Other') {
-      applyVoiceSeparation('denoise');
-    } else {
-      applyVoiceSeparation('off');
-    }
-  };
 
   const handleRunAudioSeparation = async () => {
     if (activeSepModel.engine === 'eq') {
@@ -439,17 +482,9 @@ export function InspectorPanel() {
       return;
     }
 
-    if (activeSepModel.engine === 'onnx-manual') {
-      applyEqPreviewForStem(sepStem);
-      setSepStatus(
-        `Previewed "${sepStem}" with fast EQ. ${activeSepModel.label} uses standalone Hugging Face ONNX weights (use UVR or Demucs HT above for live in-browser splitting).`,
-      );
-      return;
-    }
-
-    const sourceUrl = activeAudio?.url;
+    const sourceUrl = activeAudio?.objectUrl;
     if (!sourceUrl) {
-      setSepStatus('Import an audio file first (tap Import above), then run AI separation.');
+      setSepStatus('Import an audio file first, then run AI separation.');
       return;
     }
 
@@ -464,13 +499,11 @@ export function InspectorPanel() {
       if (activeSepModel.engine === 'mdx' && activeSepModel.modelKey) {
         const mod: any = await dynamicImport('https://esm.sh/web-audio-separation@0.3.1');
         setSepProgress(20);
-        setSepStatus(`Downloading ${activeSepModel.modelKey} (${activeSepModel.size}, cached locally after 1st run)…`);
         const separator = mod.createSeparator(activeSepModel.modelKey, {
           mdx: { executionProviders: ['webgpu', 'wasm'] },
         });
         await separator.loadModel();
         setSepProgress(60);
-        setSepStatus('Separating audio stems inside your browser…');
         const stemUrls: string[] = await separator.separate(sourceUrl);
         const mapped: SeparatedStemResult[] = stemUrls.map((url, idx) => ({
           name: activeSepModel.stems[idx] ?? `Stem ${idx + 1}`,
@@ -479,29 +512,23 @@ export function InspectorPanel() {
         setSepResults(mapped);
         setSepProgress(100);
         applyEqPreviewForStem(sepStem);
-        setSepStatus(`Done! ${mapped.length} separated stems ready to play or download below.`);
+        setSepStatus(`Done! ${mapped.length} separated stems ready.`);
       } else if (activeSepModel.engine === 'demucs') {
         const ort: any = await dynamicImport('https://esm.sh/onnxruntime-web@1.31.1');
         const demucsMod: any = await dynamicImport('https://esm.sh/demucs-web@1.0.2');
         setSepProgress(15);
-        setSepStatus('Downloading Meta HTDemucs (~172 MB, cached locally after 1st run)…');
         const processor = new demucsMod.DemucsProcessor({
           ort,
           sessionOptions: { enableCpuMemArena: false, enableMemPattern: false },
           onDownloadProgress: (loaded: number, total: number) => {
-            if (total > 0) {
-              const pct = Math.min(55, Math.round(15 + (loaded / total) * 40));
-              setSepProgress(pct);
-            }
+            if (total > 0) setSepProgress(Math.min(55, Math.round(15 + (loaded / total) * 40)));
           },
           onProgress: (info: any) => {
             const p = typeof info === 'number' ? info : info?.progress ?? 0;
             setSepProgress(Math.min(95, Math.round(55 + p * 40)));
-            setSepStatus(`Separating 4 stems… ${Math.round(p * 100)}%`);
           },
         });
         await processor.loadModel(demucsMod.CONSTANTS.DEFAULT_MODEL_URL);
-        setSepStatus('Decoding audio to 44.1 kHz stereo…');
         const resp = await fetch(sourceUrl);
         const arrayBuf = await resp.arrayBuffer();
         const audioCtx = new AudioContext({ sampleRate: 44100 });
@@ -518,13 +545,12 @@ export function InspectorPanel() {
         setSepResults(mapped);
         setSepProgress(100);
         applyEqPreviewForStem(sepStem);
-        setSepStatus('Done! 4 separated stems ready to play or download below.');
+        setSepStatus('Done! 4 separated stems ready.');
       }
     } catch (err: any) {
-      const msg = err?.message || 'network or memory limit';
       applyEqPreviewForStem(sepStem);
       setSepStatus(
-        `Could not run ${activeSepModel.label} (${msg}). Applied ${sepStem} EQ preview instead (try UVR Kara 2 or Quick EQ 0 MB on phones).`,
+        `Could not run ${activeSepModel.label} (${err?.message || 'network/memory'}). Applied ${sepStem} EQ preview instead.`,
       );
       setSepProgress(0);
     } finally {
@@ -535,552 +561,140 @@ export function InspectorPanel() {
   const canTransform = selected === 'video' || selected === 'image' || selected === 'text' || selected === 'subtitle';
   const canCrop = selected === 'video' || selected === 'image';
 
-  return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden text-xs">
-      <input
-        ref={audioFileRef}
-        type="file"
-        accept="audio/*"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.length) void addLocalFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
+  // Render context-aware dropdown showing active layer name + frame + other items at playhead
+  const renderLayerDropdown = () => {
+    if (selected === 'video') {
+      return (
+        <select
+          value={activeVideoId ?? ''}
+          onChange={(e) => setActiveMedia('video', e.target.value || null)}
+          className="min-w-0 flex-1 px-2 py-1 text-[10.5px] font-medium"
+        >
+          <option value="">Blank Canvas (No Video)</option>
+          {localVideos.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name} {v.durationSec ? `(${v.durationSec.toFixed(1)}s)` : ''}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (selected === 'image') {
+      return (
+        <select
+          value={activeImageId ?? ''}
+          onChange={(e) => setActiveMedia('image', e.target.value || null)}
+          className="min-w-0 flex-1 px-2 py-1 text-[10.5px] font-medium"
+        >
+          <option value="">No Photo Selected</option>
+          {localImages.map((img) => (
+            <option key={img.id} value={img.id}>
+              {img.name}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (selected === 'text') {
+      return (
+        <select
+          value={activeTextLayerId ?? 'main-title'}
+          onChange={(e) => selectTextLayer(e.target.value === 'main-title' ? null : e.target.value)}
+          className="min-w-0 flex-1 px-2 py-1 text-[10.5px] font-medium"
+        >
+          <option value="main-title">Main Title: {preview.sampleText || 'TITLE TEXT'}</option>
+          {textLayers.map((tl, i) => (
+            <option key={tl.id} value={tl.id}>
+              Text {i + 1}: {tl.text || 'Empty'}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (selected === 'subtitle') {
+      const cuesAtNow = subtitleCues.filter((c) => currentTime >= c.start && currentTime <= c.end);
+      return (
+        <select
+          value={cuesAtNow[0]?.id ?? ''}
+          onChange={(e) => {
+            const cue = subtitleCues.find((c) => c.id === e.target.value);
+            if (cue) setTime(cue.start);
+          }}
+          className="min-w-0 flex-1 px-2 py-1 text-[10.5px] font-medium"
+        >
+          <option value="">
+            {cuesAtNow.length > 0 ? `Now: ${cuesAtNow[0].text.slice(0, 26)}` : subtitleCues.length > 0 ? `${subtitleCues.length} Subtitle Cue(s)` : 'Fixed Subtitle Line'}
+          </option>
+          {subtitleCues.map((c, i) => (
+            <option key={c.id} value={c.id}>
+              #{i + 1} [{c.start.toFixed(1)}s–{c.end.toFixed(1)}s] {c.text.slice(0, 24)}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (selected === 'voice') {
+      return (
+        <select
+          value={activeAudioId ?? ''}
+          onChange={(e) => setActiveMedia('audio', e.target.value || null)}
+          className="min-w-0 flex-1 px-2 py-1 text-[10.5px] font-medium"
+        >
+          <option value="">No Audio Track</option>
+          {localAudios.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name} {a.durationSec ? `(${a.durationSec.toFixed(1)}s)` : ''}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    return (
+      <span className="min-w-0 flex-1 truncate px-2 py-1 text-[10.5px] font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
+        {shapes.length} Shape{shapes.length === 1 ? '' : 's'} on stage
+      </span>
+    );
+  };
 
-      {/* Layer Switcher Strip */}
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/10 px-2.5 py-2">
-        {LAYER_TABS.map((tab) => {
-          const active = selected === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setSelected(tab.key)}
-              className={`shrink-0 cursor-pointer px-3 py-1.5 text-[11px] font-semibold ${active ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-              style={{ color: active ? '#FFFFFF' : 'var(--hzf-text-muted)' }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+  // Render each section cleanly according to `sectionOrder`
+  const renderSection = (key: SectionKey, idx: number) => {
+    const upFn = idx > 0 ? () => moveSection(key, -1) : undefined;
+    const downFn = idx < sectionOrder.length - 1 ? () => moveSection(key, 1) : undefined;
 
-      {/* Top Eye / Lock Bar */}
-      {track && (
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => toggleTrackFlag(track.id, 'hidden')}
-              className={`inline-flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-semibold ${isHidden ? 'bg-amber-500/80 text-white' : 'hzf-glass-pill'}`}
-            >
-              {isHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-              {isHidden ? 'Show' : 'Hide'}
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleTrackFlag(track.id, 'locked')}
-              className={`inline-flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-semibold ${isLocked ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-            >
-              {isLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-              {isLocked ? 'Locked' : 'Lock'}
-            </button>
-          </div>
-          <span className="text-[10px] font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
-            {meta.label} Inspector
-          </span>
-        </div>
-      )}
-
-      {/* Scrollable Packed Accordion Sections */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
-        {/* 1. TRANSFORM (Scale, Rotate, Move X/Y) */}
-        {canTransform && (() => {
-          const kt = selected as 'video' | 'image' | 'text' | 'subtitle';
-          const sc = Math.round(evaluateKeyframeValue(keyframes, kt, 'scale', currentTime, 100));
-          const rot = Math.round(evaluateKeyframeValue(keyframes, kt, 'rotate', currentTime, 0));
-          const px = Math.round(evaluateKeyframeValue(keyframes, kt, 'x', currentTime, 0));
-          const py = Math.round(evaluateKeyframeValue(keyframes, kt, 'y', currentTime, 0));
-          return (
-            <AccordionSection
-              title="Transform"
-              Icon={Move}
-              open={openSec.transform}
-              onToggle={() => toggleSec('transform')}
-              onReset={() => clearKeyframes(kt)}
-            >
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Scale / Zoom</span><span className="font-semibold tabular-nums">{sc}%</span></div>
-                  <input type="range" min={25} max={300} value={sc} onChange={(e) => addKeyframe(kt, 'scale', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Rotate</span><span className="font-semibold tabular-nums">{rot}°</span></div>
-                  <input type="range" min={-180} max={180} value={rot} onChange={(e) => addKeyframe(kt, 'rotate', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Move X</span><span className="font-semibold tabular-nums">{px}%</span></div>
-                  <input type="range" min={-50} max={50} value={px} onChange={(e) => addKeyframe(kt, 'x', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Move Y</span><span className="font-semibold tabular-nums">{py}%</span></div>
-                  <input type="range" min={-50} max={50} value={py} onChange={(e) => addKeyframe(kt, 'y', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
-                </label>
-              </div>
-            </AccordionSection>
-          );
-        })()}
-
-        {/* 2. CROP & MASK */}
-        {canCrop && (() => {
-          const cm = cropMask[selected];
-          return (
-            <AccordionSection
-              title="Crop & Mask"
-              Icon={Crop}
-              open={openSec.crop}
-              onToggle={() => toggleSec('crop')}
-              onReset={() => resetCropMask(selected)}
-            >
-              <div className="flex flex-col gap-2.5">
-                {selected === 'video' && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button type="button" onClick={() => setVideoFit('contain')} className={`cursor-pointer py-1.5 text-[10px] font-semibold ${videoFit === 'contain' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>Fit (Full)</button>
-                    <button type="button" onClick={() => setVideoFit('cover')} className={`cursor-pointer py-1.5 text-[10px] font-semibold ${videoFit === 'cover' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>Fill Screen</button>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-2.5">
-                  {(['cropTop', 'cropBottom', 'cropLeft', 'cropRight'] as const).map((k) => (
-                    <label key={k} className="flex flex-col gap-1 text-[10px]">
-                      <div className="flex justify-between">
-                        <span style={{ color: 'var(--hzf-text-muted)' }}>{k.replace('crop', '')}</span>
-                        <span className="font-semibold tabular-nums">{cm[k]}%</span>
-                      </div>
-                      <input type="range" min={0} max={45} value={cm[k]} onChange={(e) => updateCropMask(selected, { [k]: Number(e.target.value) })} className="w-full" />
-                    </label>
-                  ))}
-                </div>
-                <div className="grid grid-cols-5 gap-1">
-                  {MASK_OPTIONS.map((m) => (
-                    <button
-                      key={m.value}
-                      type="button"
-                      onClick={() => updateCropMask(selected, { maskShape: m.value })}
-                      className={`cursor-pointer py-1 text-[9px] font-semibold ${cm.maskShape === m.value ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </AccordionSection>
-          );
-        })()}
-
-        {/* 3. OPACITY & BLEND */}
-        {canTransform && (
-          <AccordionSection
-            title="Opacity & Blend"
-            Icon={Layers}
-            open={openSec.blend}
-            onToggle={() => toggleSec('blend')}
-            onReset={() => { applyOpacity(100); applyFill(100); applyBlend('normal'); }}
-          >
-            <div className="flex flex-col gap-2.5">
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Opacity</span><span className="font-semibold tabular-nums">{currentOpacity}%</span></div>
-                  <input type="range" min={0} max={100} value={currentOpacity} onChange={(e) => applyOpacity(Number(e.target.value))} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Fill</span><span className="font-semibold tabular-nums">{currentFill}%</span></div>
-                  <input type="range" min={0} max={100} value={currentFill} onChange={(e) => applyFill(Number(e.target.value))} className="w-full" />
-                </label>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {BLEND_OPTIONS.map((b) => (
-                  <button
-                    key={b.value}
-                    type="button"
-                    onClick={() => applyBlend(b.value)}
-                    className={`cursor-pointer py-1.5 text-[10px] font-semibold ${currentBlend === b.value ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </AccordionSection>
-        )}
-
-        {/* 4. COLOR GRADING & LUTS (Video & Photo) */}
-        {canCrop && (
-          <AccordionSection
-            title="Color & LUTs"
-            Icon={Sparkles}
-            open={openSec.color}
-            onToggle={() => toggleSec('color')}
-            onReset={resetColor}
-          >
-            <div className="flex flex-col gap-2.5">
-              <div className="grid grid-cols-4 gap-1.5">
-                {COLOR_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => applyColorPreset(p.id)}
-                    className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 text-[9px] font-semibold ${colorGrade.presetId === p.id ? 'border-[#0A84FF] bg-[#0A84FF]/15' : 'border-white/10 bg-white/5'}`}
-                  >
-                    <span className="h-5 w-full rounded-md" style={{ background: p.swatch }} />
-                    <span className="w-full truncate">{p.label}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Exposure</span><span className="font-semibold tabular-nums">{colorGrade.exposure}%</span></div>
-                  <input type="range" min={50} max={150} value={colorGrade.exposure} onChange={(e) => setColor({ exposure: Number(e.target.value) })} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Contrast</span><span className="font-semibold tabular-nums">{colorGrade.contrast}%</span></div>
-                  <input type="range" min={50} max={160} value={colorGrade.contrast} onChange={(e) => setColor({ contrast: Number(e.target.value) })} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Saturation</span><span className="font-semibold tabular-nums">{colorGrade.saturation}%</span></div>
-                  <input type="range" min={0} max={200} value={colorGrade.saturation} onChange={(e) => setColor({ saturation: Number(e.target.value) })} className="w-full" />
-                </label>
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Warm / Cool</span><span className="font-semibold tabular-nums">{colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span></div>
-                  <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
-                </label>
-              </div>
-              <label className="flex flex-col gap-1 text-[10px]">
-                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Vignette</span><span className="font-semibold tabular-nums">{colorGrade.vignette}%</span></div>
-                <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
-              </label>
-            </div>
-          </AccordionSection>
-        )}
-
-        {/* 5. TEXT & SUBTITLE CONTENT + COLOR / GRADIENT */}
-        {(selected === 'text' || selected === 'subtitle') && (
-          <AccordionSection
-            title={selected === 'text' ? 'Title Text & Color' : 'Subtitle Box & Color'}
-            Icon={Type}
-            open={openSec.text}
-            onToggle={() => toggleSec('text')}
-          >
-            <div className="flex flex-col gap-2.5">
-              {selected === 'text' ? (
-                <input
-                  type="text"
-                  value={preview.sampleText}
-                  onChange={(e) => updateLayerPreview({ sampleText: e.target.value }, 'Edited title text')}
-                  placeholder="Type your title..."
-                  className="w-full px-3 py-2 text-xs"
-                />
-              ) : (
-                <label className="flex flex-col gap-1 text-[10px]">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Box Darkness</span><span className="font-semibold">{Math.round(preview.glassOpacity * 100)}%</span></div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={95}
-                    value={Math.round(preview.glassOpacity * 100)}
-                    onChange={(e) => updateLayerPreview({ glassOpacity: Number(e.target.value) / 100 }, 'Subtitle box opacity')}
-                    className="w-full"
-                  />
-                </label>
-              )}
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['solid', 'linear', 'radial'] as const).map((gm) => (
-                  <button key={gm} type="button" onClick={() => setTextGradMode(gm)} className={`cursor-pointer py-1 text-[10px] font-semibold capitalize ${textGradMode === gm ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
-                    {gm}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-6 gap-1.5">
-                {COLOR_SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setTextColor(c)}
-                    className={`h-6 cursor-pointer rounded-full border ${textColor === c ? 'ring-2 ring-[#0A84FF]' : ''}`}
-                    style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
-                  />
-                ))}
-              </div>
-            </div>
-          </AccordionSection>
-        )}
-
-        {/* 6. SHAPES (Distinct SVGs + Color + Size/Opacity/Crop) */}
-        {selected === 'shapes' && (
-          <AccordionSection
-            title="Shapes & Graphics"
-            Icon={ShapesIcon}
-            open={openSec.shapes}
-            onToggle={() => toggleSec('shapes')}
-            onReset={shapes.length > 0 ? clearShapes : undefined}
-          >
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-3 gap-1.5">
-                {SHAPE_KINDS.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => addShape(value, shapeColor)}
-                    className="hzf-glass-card flex cursor-pointer flex-col items-center justify-center gap-1.5 py-2.5 text-[10px] font-semibold"
-                  >
-                    <svg width="36" height="20" viewBox="0 0 36 20" aria-hidden="true">
-                      {value === 'rect' && <rect x="5" y="2" width="26" height="16" rx="1" fill={shapeColor} />}
-                      {value === 'rounded' && <rect x="5" y="2" width="26" height="16" rx="5.5" fill={shapeColor} />}
-                      {value === 'circle' && <circle cx="18" cy="10" r="8" fill={shapeColor} />}
-                      {value === 'pill' && <rect x="2" y="4" width="32" height="12" rx="6" fill={shapeColor} />}
-                      {value === 'line' && <line x1="3" y1="10" x2="33" y2="10" stroke={shapeColor} strokeWidth="3.5" strokeLinecap="round" />}
-                      {value === 'arrow' && (
-                        <>
-                          <line x1="3" y1="10" x2="28" y2="10" stroke={shapeColor} strokeWidth="3" strokeLinecap="round" />
-                          <polyline points="21,4 30,10 21,16" fill="none" stroke={shapeColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                        </>
-                      )}
-                    </svg>
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-6 gap-1.5">
-                {COLOR_SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setShapeColor(c)}
-                    className={`h-6 cursor-pointer rounded-full border ${shapeColor === c ? 'ring-2 ring-[#0A84FF]' : ''}`}
-                    style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
-                  />
-                ))}
-              </div>
-              {shapes.map((sh, i) => (
-                <div key={sh.id} className="hzf-glass-card flex flex-col gap-2 p-2.5">
-                  <div className="flex items-center justify-between text-[10px] font-semibold">
-                    <span>Shape {i + 1} · {sh.kind}</span>
-                    <button type="button" onClick={() => removeShape(sh.id)} className="cursor-pointer text-red-400">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-[10px]">
-                    <label className="flex flex-col gap-0.5">
-                      <span style={{ color: 'var(--hzf-text-muted)' }}>Size {sh.size}px</span>
-                      <input type="range" min={24} max={260} value={sh.size} onChange={(e) => updateShape(sh.id, { size: Number(e.target.value) })} />
-                    </label>
-                    <label className="flex flex-col gap-0.5">
-                      <span style={{ color: 'var(--hzf-text-muted)' }}>Opacity {sh.opacity}%</span>
-                      <input type="range" min={10} max={100} value={sh.opacity} onChange={(e) => updateShape(sh.id, { opacity: Number(e.target.value) })} />
-                    </label>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </AccordionSection>
-        )}
-
-        {/* 7. VOICE & AUDIO (All Audio controls + Free In-Browser Voice/Music/Noise Isolation) */}
-        {selected === 'voice' && (
-          <AccordionSection
-            title="Voice & Audio Mixer"
-            Icon={Music}
-            open={openSec.voice}
-            onToggle={() => toggleSec('voice')}
-            onReset={() => { setVoiceIso('off'); setSepModelId('quick-eq'); setSepStem('Original'); setSepStatus(''); setSepProgress(0); setSepResults([]); resetAudio(); }}
-          >
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-2">
-                <span className="truncate text-[11px] font-medium">
-                  {activeAudio ? activeAudio.name : 'No audio imported'}
-                </span>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {audioTrack && (
-                    <button
-                      type="button"
-                      onClick={() => toggleTrackFlag(audioTrack.id, 'muted')}
-                      className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center ${audioTrack.muted ? 'bg-red-500/80 text-white' : 'hzf-glass-pill'}`}
-                    >
-                      {audioTrack.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => audioFileRef.current?.click()}
-                    className="hzf-glass-pill-active inline-flex h-7 cursor-pointer items-center gap-1 px-2.5 text-[10px] font-semibold"
-                  >
-                    <Upload className="h-3 w-3" /> Import
-                  </button>
-                </div>
-              </div>
-
-              {/* Captions-Style AI Audio Separation Engine */}
-              <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold">AI Audio Separation</span>
-                  <span className="hzf-glass-pill px-2 py-0.5 text-[9px] font-semibold" style={{ color: 'var(--hzf-accent)' }}>
-                    $0 Free · In-Browser
-                  </span>
-                </div>
-                <p className="text-[9px] leading-relaxed" style={{ color: 'var(--hzf-text-muted)' }}>
-                  Runs privately inside your browser (no paid server). Models download <strong>once</strong> and stay cached locally — or use <strong>Quick EQ</strong> for 0 MB.
-                </p>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  {AUDIO_SEPARATION_MODELS.map((m) => {
-                    const active = sepModelId === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => handleSelectSepModel(m)}
-                        className={`flex cursor-pointer flex-col items-start gap-0.5 px-2.5 py-2 text-left ${active ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-                      >
-                        <span className="text-[10px] font-bold leading-tight">{m.label}</span>
-                        <span className="text-[8.5px] opacity-80 leading-tight">{m.size}</span>
-                        <span className="text-[8px] opacity-65 leading-tight truncate w-full">{m.platform}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex flex-col gap-1 pt-0.5">
-                  <span className="text-[9px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
-                    Target Stem ({activeSepModel.label})
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {activeSepModel.stems.map((stem) => {
-                      const active = sepStem === stem;
-                      return (
-                        <button
-                          key={stem}
-                          type="button"
-                          onClick={() => setSepStem(stem)}
-                          className={`cursor-pointer px-2.5 py-1 text-[9.5px] font-semibold ${active ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-                        >
-                          {stem}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={sepBusy}
-                  onClick={() => { void handleRunAudioSeparation(); }}
-                  className="hzf-glass-pill-active inline-flex w-full cursor-pointer items-center justify-center gap-1.5 py-2 text-[10.5px] font-bold disabled:opacity-55"
-                >
-                  <Cpu className="h-3.5 w-3.5" />
-                  {sepBusy
-                    ? `Separating… ${sepProgress}%`
-                    : activeSepModel.id === 'quick-eq'
-                    ? `Apply ${sepStem} (0 MB)`
-                    : `Separate ${sepStem} (${activeSepModel.label})`}
-                </button>
-
-                {sepProgress > 0 && sepBusy && (
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full transition-all duration-200"
-                      style={{ width: `${sepProgress}%`, backgroundColor: 'var(--hzf-accent)' }}
-                    />
-                  </div>
-                )}
-
-                {sepResults.length > 0 && (
-                  <div className="flex flex-col gap-1.5 pt-1">
-                    {sepResults.map((stem) => (
-                      <div key={stem.name} className="rounded-xl border border-white/10 bg-white/5 p-2">
-                        <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold">
-                          <span>{stem.name}</span>
-                          <a
-                            href={stem.url}
-                            download={`${(activeAudio?.name || 'audio').replace(/\.[^.]+$/, '')}-${stem.name.toLowerCase()}.wav`}
-                            className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-0.5 text-[9px]"
-                            style={{ color: '#FFFFFF' }}
-                          >
-                            <Download className="h-2.5 w-2.5" /> WAV
-                          </a>
-                        </div>
-                        <audio controls src={stem.url} className="h-7 w-full" />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <p className="text-[8.5px] leading-snug" style={{ color: 'var(--hzf-text-muted)' }}>
-                  {activeSepModel.note}
-                </p>
-
-                {sepStatus && (
-                  <div
-                    className="rounded-xl border px-2.5 py-1.5 text-[9px] leading-relaxed"
-                    style={{
-                      borderColor: 'rgba(10, 132, 255, 0.35)',
-                      backgroundColor: 'rgba(10, 132, 255, 0.12)',
-                      color: '#FFFFFF',
-                    }}
-                  >
-                    {sepStatus}
-                  </div>
-                )}
-              </div>
-
-              {/* Voice Presets */}
-              <div className="grid grid-cols-3 gap-1.5">
-                {AUDIO_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => applyAudioPreset(p.id)}
-                    className={`cursor-pointer py-1.5 text-[10px] font-semibold ${audioMix.presetId === p.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 text-[10px]">
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Volume</span><span className="font-semibold tabular-nums">{audioMix.volume}%</span></div>
-                  <input type="range" min={0} max={150} value={audioMix.volume} onChange={(e) => setAudio({ volume: Number(e.target.value) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Clarity</span><span className="font-semibold tabular-nums">{audioMix.clarity}%</span></div>
-                  <input type="range" min={0} max={100} value={audioMix.clarity} onChange={(e) => setAudio({ clarity: Number(e.target.value) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Bass</span><span className="font-semibold tabular-nums">{audioMix.bass} dB</span></div>
-                  <input type="range" min={-12} max={12} value={audioMix.bass} onChange={(e) => setAudio({ bass: Number(e.target.value) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Treble</span><span className="font-semibold tabular-nums">{audioMix.treble} dB</span></div>
-                  <input type="range" min={-12} max={12} value={audioMix.treble} onChange={(e) => setAudio({ treble: Number(e.target.value) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Fade In</span><span className="font-semibold tabular-nums">{audioMix.fadeInSec.toFixed(1)}s</span></div>
-                  <input type="range" min={0} max={5} step={0.1} value={audioMix.fadeInSec} onChange={(e) => setAudio({ fadeInSec: Number(e.target.value) })} />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Fade Out</span><span className="font-semibold tabular-nums">{audioMix.fadeOutSec.toFixed(1)}s</span></div>
-                  <input type="range" min={0} max={5} step={0.1} value={audioMix.fadeOutSec} onChange={(e) => setAudio({ fadeOutSec: Number(e.target.value) })} />
-                </label>
-              </div>
-              <p className="text-[9px] leading-relaxed" style={{ color: 'var(--hzf-text-muted)' }}>
-                Loaded dynamically from CDN at runtime (zero package.json bloat) and cached locally via CacheStorage. Quick EQ works instantly with 0 MB.
-              </p>
-            </div>
-          </AccordionSection>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export default InspectorPanel;
+    if (key === 'transform' && canTransform) {
+      const kt = selected as VisualLayerKey;
+      const sc = getEffVal(kt, 'scale');
+      const rot = getEffVal(kt, 'rotate');
+      const px = getEffVal(kt, 'x');
+      const py = getEffVal(kt, 'y');
+      return (
+        <AccordionSection
+          key="transform"
+          title="Transform & Keyframes"
+          Icon={Move}
+          open={openSec.transform}
+          onToggle={() => toggleSec('transform')}
+          onMoveUp={upFn}
+          onMoveDown={downFn}
+          onReset={() => {
+            resetLayerTransform(kt);
+            clearKeyframes(kt);
+          }}
+        >
+          <div className="flex flex-col gap-2">
+            <KeyframeControl
+              target={kt}
+              prop="scale"
+              label="Scale / Zoom"
+              value={sc}
+              min={25}
+              max={350}
+              unit="%"
+              defaultValue={100}
+              disabled={isLocked}
+              onBaseChange={(val) => setTransform(kt, { scale: Math.round(val) / 100 })}
+            />
+            <KeyframeControl
+              target={kt}
+              prop="rotate"
+              label="Rotate"
