@@ -354,7 +354,7 @@ export function InspectorPanel() {
                       style={{
                         borderColor: videoFit === 'contain' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                         backgroundColor: videoFit === 'contain' ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                        color: videoFit === 'contain' ? '#0A0A0C' : 'var(--hzf-text)',
+                        color: videoFit === 'contain' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
                       }}
                     >
                       Fit (No Crop)
