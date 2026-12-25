@@ -1,4 +1,3 @@
-```react
 import { DockviewReact, themeDark } from 'dockview-react';
 import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
 import { Captions, Clock, Layers, Scissors } from 'lucide-react';
