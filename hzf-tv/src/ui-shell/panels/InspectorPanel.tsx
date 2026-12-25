@@ -1,35 +1,43 @@
 import {
-  Circle,
+  ChevronDown,
+  ChevronRight,
+  Crop,
   Eye,
   EyeOff,
+  Layers,
   Lock,
-  Minus,
-  MoveRight,
-  Plus,
+  Move,
+  Music,
+  Palette,
   RotateCcw,
-  Square,
+  Shapes as ShapesIcon,
+  Sliders,
+  Sparkles,
   Trash2,
+  Type,
   Unlock,
+  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
-import { usePlaybackStore } from '../../stores/playbackStore';
 import type { ShapeKind } from '../../stores/keyframeStore';
+import { AUDIO_PRESETS, COLOR_PRESETS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
+import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { COLOR_PRESETS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { BlendModeValue, MaskShape } from '../../types/studio';
 
 type TargetLayer = 'video' | 'image' | 'text' | 'subtitle' | 'shapes' | 'voice';
+type SectionKey = 'transform' | 'crop' | 'blend' | 'color' | 'text' | 'shapes' | 'voice';
 
 const LAYER_TABS: { key: TargetLayer; label: string; trackId?: string }[] = [
   { key: 'video', label: 'Video', trackId: 'trk-video' },
   { key: 'image', label: 'Photo', trackId: 'trk-image' },
   { key: 'text', label: 'Title', trackId: 'trk-text' },
-  { key: 'subtitle', label: 'Sub Box', trackId: 'trk-subtitle' },
+  { key: 'subtitle', label: 'Sub', trackId: 'trk-subtitle' },
   { key: 'shapes', label: 'Shapes' },
   { key: 'voice', label: 'Voice', trackId: 'trk-audio' },
 ];
@@ -51,23 +59,82 @@ const BLEND_OPTIONS: { value: BlendModeValue; label: string }[] = [
   { value: 'luminosity', label: 'Bright' },
 ];
 
-const SHAPE_KINDS: { value: ShapeKind; label: string; Icon: any }[] = [
-  { value: 'rect', label: 'Box', Icon: Square },
-  { value: 'rounded', label: 'Rounded', Icon: Square },
-  { value: 'circle', label: 'Circle', Icon: Circle },
-  { value: 'pill', label: 'Pill', Icon: Circle },
-  { value: 'line', label: 'Line', Icon: Minus },
-  { value: 'arrow', label: 'Arrow', Icon: MoveRight },
+const SHAPE_KINDS: { value: ShapeKind; label: string }[] = [
+  { value: 'rect', label: 'Box' },
+  { value: 'rounded', label: 'Rounded' },
+  { value: 'circle', label: 'Circle' },
+  { value: 'pill', label: 'Pill' },
+  { value: 'line', label: 'Line' },
+  { value: 'arrow', label: 'Arrow' },
 ];
 
-const QUICK_SHADES = [
-  '#FFFFFF', '#E5E7EB', '#9CA3AF', '#374151', '#000000',
-  '#EF4444', '#F97316', '#FACC15', '#22C55E', '#06B6D4',
-  '#3B82F6', '#8B5CF6', '#EC4899',
+const MASK_OPTIONS: { value: MaskShape; label: string }[] = [
+  { value: 'none', label: 'None' },
+  { value: 'rect', label: 'Box' },
+  { value: 'rounded', label: 'Rounded' },
+  { value: 'circle', label: 'Circle' },
+  { value: 'diamond', label: 'Diamond' },
 ];
+
+const COLOR_SWATCHES = [
+  '#FFFFFF', '#E5E7EB', '#9CA3AF', '#374151', '#000000',
+  '#0A84FF', '#64D2FF', '#30D158', '#FFD60A', '#FF9F0A',
+  '#FF375F', '#BF5AF2',
+];
+
+function AccordionSection({
+  title,
+  Icon,
+  open,
+  onToggle,
+  onReset,
+  children,
+}: {
+  title: string;
+  Icon: any;
+  open: boolean;
+  onToggle: () => void;
+  onReset?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="hzf-glass-card overflow-hidden">
+      <div
+        onClick={onToggle}
+        className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 select-none"
+      >
+        <div className="flex items-center gap-2 text-[11px] font-semibold">
+          <Icon className="h-3.5 w-3.5" style={{ color: 'var(--hzf-accent)' }} />
+          <span>{title}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {open && onReset && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReset();
+              }}
+              className="hzf-glass-pill cursor-pointer px-2 py-0.5 text-[9px] font-semibold"
+            >
+              Reset
+            </button>
+          )}
+          {open ? (
+            <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 opacity-70" />
+          )}
+        </div>
+      </div>
+      {open && <div className="border-t border-white/10 p-3">{children}</div>}
+    </div>
+  );
+}
 
 export function InspectorPanel() {
   const tracks = useTimelineStore((s) => s.tracks);
+  const selectedTrackId = useTimelineStore((s) => s.selectedTrackId);
   const preview = useTimelineStore((s) => s.layerPreview);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateTrackBlend = useTimelineStore((s) => s.updateTrackBlend);
@@ -78,27 +145,30 @@ export function InspectorPanel() {
   const videoFit = useTimelineStore((s) => s.videoFit);
   const setVideoFit = useTimelineStore((s) => s.setVideoFit);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
-  const setMobileTab = useUiStore((s) => s.setMobileTab);
 
+  const keyframes = useKeyframeStore((s) => s.keyframes);
+  const addKeyframe = useKeyframeStore((s) => s.addKeyframe);
+  const clearKeyframes = useKeyframeStore((s) => s.clearKeyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
   const addShape = useKeyframeStore((s) => s.addShape);
   const updateShape = useKeyframeStore((s) => s.updateShape);
   const removeShape = useKeyframeStore((s) => s.removeShape);
   const clearShapes = useKeyframeStore((s) => s.clearShapes);
 
+  const currentTime = usePlaybackStore((s) => s.currentTime);
+  const colorGrade = useMediaEffectsStore((s) => s.color);
+  const setColor = useMediaEffectsStore((s) => s.setColor);
+  const applyColorPreset = useMediaEffectsStore((s) => s.applyColorPreset);
+  const resetColor = useMediaEffectsStore((s) => s.resetColor);
+
+  const audioMix = useMediaEffectsStore((s) => s.audio);
+  const setAudio = useMediaEffectsStore((s) => s.setAudio);
+  const applyAudioPreset = useMediaEffectsStore((s) => s.applyAudioPreset);
+  const resetAudio = useMediaEffectsStore((s) => s.resetAudio);
+
   const assets = useProjectStore((s) => s.assets);
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
-  const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
-
-  const selectedTrackId = useTimelineStore((s) => s.selectedTrackId);
-  const currentTime = usePlaybackStore((s) => s.currentTime);
-  const keyframes = useKeyframeStore((s) => s.keyframes);
-  const addKeyframe = useKeyframeStore((s) => s.addKeyframe);
-  const clearKeyframes = useKeyframeStore((s) => s.clearKeyframes);
-  const colorGrade = useMediaEffectsStore((s) => s.color);
-  const applyColorPreset = useMediaEffectsStore((s) => s.applyColorPreset);
-  const setColor = useMediaEffectsStore((s) => s.setColor);
-  const resetColor = useMediaEffectsStore((s) => s.resetColor);
+  const addLocalFiles = useProjectStore((s) => s.addLocalFiles);
 
   const trackIdToTab = (id: string | null): TargetLayer => {
     if (id === 'trk-video') return 'video';
@@ -109,6 +179,20 @@ export function InspectorPanel() {
   };
 
   const [selected, setSelected] = useState<TargetLayer>(() => trackIdToTab(selectedTrackId));
+  const [openSec, setOpenSec] = useState<Record<SectionKey, boolean>>({
+    transform: false,
+    crop: false,
+    blend: false,
+    color: false,
+    text: true,
+    shapes: true,
+    voice: true,
+  });
+  const [shapeColor, setShapeColor] = useState('#0A84FF');
+  const [textColor, setTextColor] = useState('#FFFFFF');
+  const [textGradMode, setTextGradMode] = useState<'solid' | 'linear' | 'radial'>('solid');
+  const [voiceIso, setVoiceIso] = useState<'off' | 'voice' | 'music' | 'denoise'>('off');
+  const audioFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setSelected(trackIdToTab(selectedTrackId));
@@ -126,14 +210,16 @@ export function InspectorPanel() {
     window.addEventListener('hzf-select-layer', onPick);
     return () => window.removeEventListener('hzf-select-layer', onPick);
   }, []);
-  const [shapeColor, setShapeColor] = useState('#0A84FF');
 
-  const meta = LAYER_TABS.find((t) => t.key === selected) ?? LAYER_TABS[2];
+  const toggleSec = (k: SectionKey) =>
+    setOpenSec((prev) => ({ ...prev, [k]: !prev[k] }));
+
+  const meta = LAYER_TABS.find((t) => t.key === selected) ?? LAYER_TABS[0];
   const track = meta.trackId ? tracks.find((t) => t.id === meta.trackId) : undefined;
   const isLocked = (track?.locked ?? false) || (selected === 'subtitle' && brandLocked);
   const isHidden = track?.hidden ?? false;
 
-  const audioAssets = assets.filter((a) => a.type === 'audio' && a.isLocal);
+  const activeAudio = assets.find((a) => a.id === activeAudioId);
   const audioTrack = tracks.find((t) => t.id === 'trk-audio');
 
   const currentBlend: BlendModeValue =
@@ -144,7 +230,7 @@ export function InspectorPanel() {
   const applyBlend = (mode: BlendModeValue) => {
     if (isLocked) return;
     if (selected === 'text') {
-      updateLayerPreview({ blendMode: mode }, `Title look: ${mode}`);
+      updateLayerPreview({ blendMode: mode }, `Title blend: ${mode}`);
       updateTrackBlend('trk-text', { blendMode: mode });
     } else if (track) {
       updateTrackBlend(track.id, { blendMode: mode });
@@ -154,7 +240,7 @@ export function InspectorPanel() {
   const applyOpacity = (val: number) => {
     if (isLocked) return;
     if (selected === 'text') {
-      updateLayerPreview({ opacity: val }, 'Title visibility');
+      updateLayerPreview({ opacity: val }, 'Title opacity');
       updateTrackBlend('trk-text', { opacity: val });
     } else if (track) {
       updateTrackBlend(track.id, { opacity: val });
@@ -164,41 +250,39 @@ export function InspectorPanel() {
   const applyFill = (val: number) => {
     if (isLocked) return;
     if (selected === 'text') {
-      updateLayerPreview({ fill: val }, 'Title strength');
+      updateLayerPreview({ fill: val }, 'Title fill');
       updateTrackBlend('trk-text', { fill: val });
     } else if (track) {
       updateTrackBlend(track.id, { fill: val });
     }
   };
 
-  const handleDefaultReset = () => {
-    if (selected === 'shapes') {
-      clearShapes();
-      return;
-    }
-    if (selected === 'voice') {
-      if (audioTrack?.muted) toggleTrackFlag('trk-audio', 'muted');
-      updateTrackBlend('trk-audio', { opacity: 100, fill: 100 });
-      return;
-    }
-    if (isLocked) return;
-    applyBlend('normal');
-    applyOpacity(100);
-    applyFill(100);
-    if (selected === 'video' || selected === 'image') resetCropMask(selected);
-    if (selected === 'subtitle') updateLayerPreview({ glassBlurPx: 0, glassOpacity: 0 }, 'Reset sub box');
+  const applyVoiceSeparation = (mode: 'off' | 'voice' | 'music' | 'denoise') => {
+    setVoiceIso(mode);
+    if (mode === 'voice') setAudio({ clarity: 95, bass: -4, treble: 5, volume: 118 });
+    else if (mode === 'music') setAudio({ clarity: 20, bass: 6, treble: 2, volume: 105 });
+    else if (mode === 'denoise') setAudio({ clarity: 75, bass: -3, treble: -2, volume: 105 });
+    else resetAudio();
   };
+
+  const canTransform = selected === 'video' || selected === 'image' || selected === 'text' || selected === 'subtitle';
+  const canCrop = selected === 'video' || selected === 'image';
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden text-xs">
-      {/* Fixed Non-Clipped Layer Switcher */}
-      <div
-        className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2.5"
-        style={{
-          borderColor: 'var(--hzf-border)',
-          backgroundColor: 'var(--hzf-surface-solid)',
+      <input
+        ref={audioFileRef}
+        type="file"
+        accept="audio/*"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void addLocalFiles(e.target.files);
+          e.target.value = '';
         }}
-      >
+      />
+
+      {/* Layer Switcher Strip */}
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/10 px-2.5 py-2">
         {LAYER_TABS.map((tab) => {
           const active = selected === tab.key;
           return (
@@ -206,126 +290,274 @@ export function InspectorPanel() {
               key={tab.key}
               type="button"
               onClick={() => setSelected(tab.key)}
-              className="shrink-0 border px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
-              style={{
-                borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-                color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                boxShadow: active ? undefined : 'none',
-              }}
+              className={`shrink-0 cursor-pointer px-3 py-1.5 text-[11px] font-semibold ${active ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+              style={{ color: active ? '#FFFFFF' : 'var(--hzf-text-muted)' }}
             >
               {tab.label}
             </button>
           );
         })}
-        <button
-          type="button"
-          disabled={isLocked}
-          onClick={handleDefaultReset}
-          title="Reset this layer to default"
-          className="ml-auto inline-flex shrink-0 items-center gap-1 border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer disabled:opacity-40"
-          style={{
-            borderColor: 'var(--hzf-border)',
-            backgroundColor: 'var(--hzf-surface-alt)',
-            color: 'var(--hzf-text-muted)',
-            boxShadow: 'none',
-          }}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Default
-        </button>
       </div>
 
-      {/* Scrollable Layer Controls Body */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-        {/* Universal iOS Liquid Glass Transform Card (Scale, Rotate, Move X/Y) for Video, Photo, Title & Sub */}
-        {(selected === 'video' || selected === 'image' || selected === 'text' || selected === 'subtitle') && (() => {
-          const kfTarget = selected;
-          const sc = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'scale', currentTime, 100));
-          const rot = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'rotate', currentTime, 0));
-          const px = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'x', currentTime, 0));
-          const py = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'y', currentTime, 0));
+      {/* Top Eye / Lock Bar */}
+      {track && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => toggleTrackFlag(track.id, 'hidden')}
+              className={`inline-flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-semibold ${isHidden ? 'bg-amber-500/80 text-white' : 'hzf-glass-pill'}`}
+            >
+              {isHidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+              {isHidden ? 'Show' : 'Hide'}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleTrackFlag(track.id, 'locked')}
+              className={`inline-flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[10px] font-semibold ${isLocked ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            >
+              {isLocked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+              {isLocked ? 'Locked' : 'Lock'}
+            </button>
+          </div>
+          <span className="text-[10px] font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
+            {meta.label} Inspector
+          </span>
+        </div>
+      )}
+
+      {/* Scrollable Packed Accordion Sections */}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+        {/* 1. TRANSFORM (Scale, Rotate, Move X/Y) */}
+        {canTransform && (() => {
+          const kt = selected as 'video' | 'image' | 'text' | 'subtitle';
+          const sc = Math.round(evaluateKeyframeValue(keyframes, kt, 'scale', currentTime, 100));
+          const rot = Math.round(evaluateKeyframeValue(keyframes, kt, 'rotate', currentTime, 0));
+          const px = Math.round(evaluateKeyframeValue(keyframes, kt, 'x', currentTime, 0));
+          const py = Math.round(evaluateKeyframeValue(keyframes, kt, 'y', currentTime, 0));
           return (
-            <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold">Transform ({meta.label})</span>
-                <button
-                  type="button"
-                  onClick={() => clearKeyframes(kfTarget)}
-                  className="hzf-glass-pill cursor-pointer px-2 py-0.5 text-[10px] font-semibold"
-                >
-                  Reset
-                </button>
-              </div>
+            <AccordionSection
+              title="Transform"
+              Icon={Move}
+              open={openSec.transform}
+              onToggle={() => toggleSec('transform')}
+              onReset={() => clearKeyframes(kt)}
+            >
               <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-0.5 text-[10px]">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Scale</span>
-                    <span className="font-semibold tabular-nums">{sc}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={25}
-                    max={300}
-                    value={sc}
-                    onChange={(e) => addKeyframe(kfTarget, 'scale', currentTime, Number(e.target.value), 'easeInOut')}
-                    className="w-full"
-                  />
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Scale / Zoom</span><span className="font-semibold tabular-nums">{sc}%</span></div>
+                  <input type="range" min={25} max={300} value={sc} onChange={(e) => addKeyframe(kt, 'scale', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px]">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Rotate</span>
-                    <span className="font-semibold tabular-nums">{rot}°</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-180}
-                    max={180}
-                    value={rot}
-                    onChange={(e) => addKeyframe(kfTarget, 'rotate', currentTime, Number(e.target.value), 'easeInOut')}
-                    className="w-full"
-                  />
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Rotate</span><span className="font-semibold tabular-nums">{rot}°</span></div>
+                  <input type="range" min={-180} max={180} value={rot} onChange={(e) => addKeyframe(kt, 'rotate', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px]">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Move X</span>
-                    <span className="font-semibold tabular-nums">{px}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    value={px}
-                    onChange={(e) => addKeyframe(kfTarget, 'x', currentTime, Number(e.target.value), 'easeInOut')}
-                    className="w-full"
-                  />
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Move X</span><span className="font-semibold tabular-nums">{px}%</span></div>
+                  <input type="range" min={-50} max={50} value={px} onChange={(e) => addKeyframe(kt, 'x', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
                 </label>
-                <label className="flex flex-col gap-0.5 text-[10px]">
-                  <div className="flex justify-between">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Move Y</span>
-                    <span className="font-semibold tabular-nums">{py}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-50}
-                    max={50}
-                    value={py}
-                    onChange={(e) => addKeyframe(kfTarget, 'y', currentTime, Number(e.target.value), 'easeInOut')}
-                    className="w-full"
-                  />
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Move Y</span><span className="font-semibold tabular-nums">{py}%</span></div>
+                  <input type="range" min={-50} max={50} value={py} onChange={(e) => addKeyframe(kt, 'y', currentTime, Number(e.target.value), 'easeInOut')} className="w-full" />
                 </label>
               </div>
-            </div>
+            </AccordionSection>
           );
         })()}
 
-        {/* SHAPES TAB with visual icons + full Color Wheel */}
+        {/* 2. CROP & MASK */}
+        {canCrop && (() => {
+          const cm = cropMask[selected];
+          return (
+            <AccordionSection
+              title="Crop & Mask"
+              Icon={Crop}
+              open={openSec.crop}
+              onToggle={() => toggleSec('crop')}
+              onReset={() => resetCropMask(selected)}
+            >
+              <div className="flex flex-col gap-2.5">
+                {selected === 'video' && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button type="button" onClick={() => setVideoFit('contain')} className={`cursor-pointer py-1.5 text-[10px] font-semibold ${videoFit === 'contain' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>Fit (Full)</button>
+                    <button type="button" onClick={() => setVideoFit('cover')} className={`cursor-pointer py-1.5 text-[10px] font-semibold ${videoFit === 'cover' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>Fill Screen</button>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(['cropTop', 'cropBottom', 'cropLeft', 'cropRight'] as const).map((k) => (
+                    <label key={k} className="flex flex-col gap-1 text-[10px]">
+                      <div className="flex justify-between">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>{k.replace('crop', '')}</span>
+                        <span className="font-semibold tabular-nums">{cm[k]}%</span>
+                      </div>
+                      <input type="range" min={0} max={45} value={cm[k]} onChange={(e) => updateCropMask(selected, { [k]: Number(e.target.value) })} className="w-full" />
+                    </label>
+                  ))}
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {MASK_OPTIONS.map((m) => (
+                    <button
+                      key={m.value}
+                      type="button"
+                      onClick={() => updateCropMask(selected, { maskShape: m.value })}
+                      className={`cursor-pointer py-1 text-[9px] font-semibold ${cm.maskShape === m.value ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </AccordionSection>
+          );
+        })()}
+
+        {/* 3. OPACITY & BLEND */}
+        {canTransform && (
+          <AccordionSection
+            title="Opacity & Blend"
+            Icon={Layers}
+            open={openSec.blend}
+            onToggle={() => toggleSec('blend')}
+            onReset={() => { applyOpacity(100); applyFill(100); applyBlend('normal'); }}
+          >
+            <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Opacity</span><span className="font-semibold tabular-nums">{currentOpacity}%</span></div>
+                  <input type="range" min={0} max={100} value={currentOpacity} onChange={(e) => applyOpacity(Number(e.target.value))} className="w-full" />
+                </label>
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Fill</span><span className="font-semibold tabular-nums">{currentFill}%</span></div>
+                  <input type="range" min={0} max={100} value={currentFill} onChange={(e) => applyFill(Number(e.target.value))} className="w-full" />
+                </label>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {BLEND_OPTIONS.map((b) => (
+                  <button
+                    key={b.value}
+                    type="button"
+                    onClick={() => applyBlend(b.value)}
+                    className={`cursor-pointer py-1.5 text-[10px] font-semibold ${currentBlend === b.value ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </AccordionSection>
+        )}
+
+        {/* 4. COLOR GRADING & LUTS (Video & Photo) */}
+        {canCrop && (
+          <AccordionSection
+            title="Color & LUTs"
+            Icon={Sparkles}
+            open={openSec.color}
+            onToggle={() => toggleSec('color')}
+            onReset={resetColor}
+          >
+            <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-4 gap-1.5">
+                {COLOR_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyColorPreset(p.id)}
+                    className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 text-[9px] font-semibold ${colorGrade.presetId === p.id ? 'border-[#0A84FF] bg-[#0A84FF]/15' : 'border-white/10 bg-white/5'}`}
+                  >
+                    <span className="h-5 w-full rounded-md" style={{ background: p.swatch }} />
+                    <span className="w-full truncate">{p.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Exposure</span><span className="font-semibold tabular-nums">{colorGrade.exposure}%</span></div>
+                  <input type="range" min={50} max={150} value={colorGrade.exposure} onChange={(e) => setColor({ exposure: Number(e.target.value) })} className="w-full" />
+                </label>
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Contrast</span><span className="font-semibold tabular-nums">{colorGrade.contrast}%</span></div>
+                  <input type="range" min={50} max={160} value={colorGrade.contrast} onChange={(e) => setColor({ contrast: Number(e.target.value) })} className="w-full" />
+                </label>
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Saturation</span><span className="font-semibold tabular-nums">{colorGrade.saturation}%</span></div>
+                  <input type="range" min={0} max={200} value={colorGrade.saturation} onChange={(e) => setColor({ saturation: Number(e.target.value) })} className="w-full" />
+                </label>
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Warm / Cool</span><span className="font-semibold tabular-nums">{colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span></div>
+                  <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
+                </label>
+              </div>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Vignette</span><span className="font-semibold tabular-nums">{colorGrade.vignette}%</span></div>
+                <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
+              </label>
+            </div>
+          </AccordionSection>
+        )}
+
+        {/* 5. TEXT & SUBTITLE CONTENT + COLOR / GRADIENT */}
+        {(selected === 'text' || selected === 'subtitle') && (
+          <AccordionSection
+            title={selected === 'text' ? 'Title Text & Color' : 'Subtitle Box & Color'}
+            Icon={Type}
+            open={openSec.text}
+            onToggle={() => toggleSec('text')}
+          >
+            <div className="flex flex-col gap-2.5">
+              {selected === 'text' ? (
+                <input
+                  type="text"
+                  value={preview.sampleText}
+                  onChange={(e) => updateLayerPreview({ sampleText: e.target.value }, 'Edited title text')}
+                  placeholder="Type your title..."
+                  className="w-full px-3 py-2 text-xs"
+                />
+              ) : (
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Box Darkness</span><span className="font-semibold">{Math.round(preview.glassOpacity * 100)}%</span></div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={95}
+                    value={Math.round(preview.glassOpacity * 100)}
+                    onChange={(e) => updateLayerPreview({ glassOpacity: Number(e.target.value) / 100 }, 'Subtitle box opacity')}
+                    className="w-full"
+                  />
+                </label>
+              )}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['solid', 'linear', 'radial'] as const).map((gm) => (
+                  <button key={gm} type="button" onClick={() => setTextGradMode(gm)} className={`cursor-pointer py-1 text-[10px] font-semibold capitalize ${textGradMode === gm ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+                    {gm}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-6 gap-1.5">
+                {COLOR_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setTextColor(c)}
+                    className={`h-6 cursor-pointer rounded-full border ${textColor === c ? 'ring-2 ring-[#0A84FF]' : ''}`}
+                    style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
+                  />
+                ))}
+              </div>
+            </div>
+          </AccordionSection>
+        )}
+
+        {/* 6. SHAPES (Distinct SVGs + Color + Size/Opacity/Crop) */}
         {selected === 'shapes' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <span className="font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
-                Add a Shape
-              </span>
+          <AccordionSection
+            title="Shapes & Graphics"
+            Icon={ShapesIcon}
+            open={openSec.shapes}
+            onToggle={() => toggleSec('shapes')}
+            onReset={shapes.length > 0 ? clearShapes : undefined}
+          >
+            <div className="flex flex-col gap-3">
               <div className="grid grid-cols-3 gap-1.5">
                 {SHAPE_KINDS.map(({ value, label }) => (
                   <button
@@ -333,7 +565,6 @@ export function InspectorPanel() {
                     type="button"
                     onClick={() => addShape(value, shapeColor)}
                     className="hzf-glass-card flex cursor-pointer flex-col items-center justify-center gap-1.5 py-2.5 text-[10px] font-semibold"
-                    style={{ color: 'var(--hzf-text)' }}
                   >
                     <svg width="36" height="20" viewBox="0 0 36 20" aria-hidden="true">
                       {value === 'rect' && <rect x="5" y="2" width="26" height="16" rx="1" fill={shapeColor} />}
@@ -352,479 +583,145 @@ export function InspectorPanel() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            {/* Full Color Wheel + Shades & Tints */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium" style={{ color: 'var(--hzf-text-muted)' }}>
-                  Color Wheel & Shades
-                </span>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 border px-2 py-1 text-[10px] font-semibold" style={{ borderRadius: 'var(--hzf-btn-radius)', borderColor: 'var(--hzf-border)' }}>
-                  <input
-                    type="color"
-                    value={shapeColor}
-                    onChange={(e) => setShapeColor(e.target.value)}
-                    className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
-                  />
-                  <span className="font-mono uppercase">{shapeColor}</span>
-                </label>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_SHADES.map((hex) => (
+              <div className="grid grid-cols-6 gap-1.5">
+                {COLOR_SWATCHES.map((c) => (
                   <button
-                    key={hex}
+                    key={c}
                     type="button"
-                    onClick={() => setShapeColor(hex)}
-                    aria-label={`Color ${hex}`}
-                    className="h-6 w-6 border cursor-pointer"
-                    style={{
-                      borderRadius: '9999px',
-                      backgroundColor: hex,
-                      borderColor: shapeColor.toLowerCase() === hex.toLowerCase() ? 'var(--hzf-accent)' : 'var(--hzf-border-strong)',
-                      transform: shapeColor.toLowerCase() === hex.toLowerCase() ? 'scale(1.15)' : undefined,
-                    }}
+                    onClick={() => setShapeColor(c)}
+                    className={`h-6 cursor-pointer rounded-full border ${shapeColor === c ? 'ring-2 ring-[#0A84FF]' : ''}`}
+                    style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
                   />
                 ))}
               </div>
-            </div>
-
-            {shapes.length === 0 ? (
-              <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
-                No shapes on timeline yet. Tap any shape above to place it.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {shapes.map((sh, i) => (
-                  <div
-                    key={sh.id}
-                    className="hzf-card flex flex-col gap-2 border p-2.5"
-                    style={{
-                      borderRadius: 'var(--hzf-radius-sm)',
-                      borderColor: 'var(--hzf-border)',
-                      backgroundColor: 'var(--hzf-surface-alt)',
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold capitalize">
-                        Shape {i + 1}: {sh.kind}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="color"
-                          value={sh.color}
-                          onChange={(e) => updateShape(sh.id, { color: e.target.value })}
-                          className="h-6 w-6 cursor-pointer border-0 bg-transparent p-0"
-                          title="Change shape color"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeShape(sh.id)}
-                          className="inline-flex h-6 w-6 items-center justify-center border cursor-pointer"
-                          style={{ borderColor: 'var(--hzf-border)', color: '#FF453A', boxShadow: 'none' }}
-                          title="Delete shape"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Size ({sh.size})</span>
-                        <input type="range" min={20} max={240} value={sh.size} onChange={(e) => updateShape(sh.id, { size: Number(e.target.value) })} />
-                      </label>
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Opacity ({sh.opacity}%)</span>
-                        <input type="range" min={10} max={100} value={sh.opacity} onChange={(e) => updateShape(sh.id, { opacity: Number(e.target.value) })} />
-                      </label>
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Left / Right</span>
-                        <input type="range" min={-45} max={45} value={sh.x} onChange={(e) => updateShape(sh.id, { x: Number(e.target.value) })} />
-                      </label>
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Up / Down</span>
-                        <input type="range" min={-45} max={45} value={sh.y} onChange={(e) => updateShape(sh.id, { y: Number(e.target.value) })} />
-                      </label>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* VOICE / AUDIO TAB */}
-        {selected === 'voice' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => toggleTrackFlag('trk-audio', 'muted')}
-                className="inline-flex items-center gap-1.5 border px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
-                style={{
-                  borderColor: audioTrack?.muted ? '#FF453A' : 'var(--hzf-border)',
-                  color: audioTrack?.muted ? '#FF453A' : 'var(--hzf-text)',
-                  backgroundColor: 'var(--hzf-surface-alt)',
-                  boxShadow: 'none',
-                }}
-              >
-                {audioTrack?.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                {audioTrack?.muted ? 'Unmute Voice' : 'Mute Voice'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMobileTab('media')}
-                className="inline-flex items-center gap-1 border px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
-                style={{
-                  borderColor: 'var(--hzf-accent)',
-                  backgroundColor: 'var(--hzf-accent)',
-                  color: 'var(--hzf-accent-ink, #FFFFFF)',
-                }}
-              >
-                <Plus className="h-3.5 w-3.5" /> Import Audio
-              </button>
-            </div>
-
-            {audioAssets.length === 0 ? (
-              <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
-                No audio imported yet. Import a voice or music file to control it here.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                {audioAssets.map((a) => {
-                  const active = a.id === activeAudioId;
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => setActiveMedia('audio', a.id)}
-                      className="flex items-center justify-between border px-3 py-2 text-left text-[11px] font-medium cursor-pointer"
-                      style={{
-                        borderRadius: 'var(--hzf-radius-sm)',
-                        borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                        backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-                        color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                        boxShadow: active ? undefined : 'none',
-                      }}
-                    >
-                      <span className="truncate">{a.name}</span>
-                      <span className="ml-2 shrink-0 text-[10px] opacity-75">
-                        {a.durationSec ? `${a.durationSec.toFixed(1)}s` : a.sizeLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* VIDEO / PHOTO / TITLE / SUB BOX */}
-        {selected !== 'shapes' && selected !== 'voice' && (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              {track && (
-                <button
-                  type="button"
-                  onClick={() => toggleTrackFlag(track.id, 'hidden')}
-                  className="inline-flex items-center gap-1 border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                  style={{
-                    borderColor: isHidden ? '#F59E0B' : 'var(--hzf-border)',
-                    color: isHidden ? '#F59E0B' : 'var(--hzf-text)',
-                    backgroundColor: 'var(--hzf-bg)',
-                    boxShadow: 'none',
-                  }}
-                >
-                  {isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                  {isHidden ? 'Show' : 'Hide'}
-                </button>
-              )}
-
-              {track && !(selected === 'subtitle' && brandLocked) && (
-                <button
-                  type="button"
-                  onClick={() => toggleTrackFlag(track.id, 'locked')}
-                  className="inline-flex items-center gap-1 border px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                  style={{
-                    borderColor: track.locked ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                    color: track.locked ? 'var(--hzf-accent)' : 'var(--hzf-text)',
-                    backgroundColor: 'var(--hzf-bg)',
-                    boxShadow: 'none',
-                  }}
-                >
-                  {track.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                  {track.locked ? 'Unlock' : 'Lock'}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => updateLayerPreview({ showSafeZone: !preview.showSafeZone }, 'Toggle frame guide')}
-                className="ml-auto border px-2.5 py-1 text-[11px] cursor-pointer"
-                style={{
-                  borderColor: preview.showSafeZone ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                  color: preview.showSafeZone ? 'var(--hzf-accent)' : 'var(--hzf-text-muted)',
-                  backgroundColor: 'var(--hzf-bg)',
-                  boxShadow: 'none',
-                }}
-              >
-                Guide: {preview.showSafeZone ? 'On' : 'Off'}
-              </button>
-            </div>
-
-            {selected === 'text' && (
-              <label className="flex flex-col gap-1">
-                <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>Title Text</span>
-                <input
-                  type="text"
-                  disabled={isLocked}
-                  value={preview.sampleText}
-                  onChange={(e) => updateLayerPreview({ sampleText: e.target.value }, 'Edit title text')}
-                  placeholder="Type your title..."
-                  className="border px-3 py-2 text-sm disabled:opacity-50"
-                />
-              </label>
-            )}
-
-            {selected === 'subtitle' && (
-              <div className="flex flex-col gap-2.5">
-                <label className="flex flex-col gap-1">
-                  <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>Subtitle Text</span>
-                  <textarea
-                    rows={2}
-                    disabled={isLocked}
-                    value={preview.subtitleText}
-                    onChange={(e) => updateLayerPreview({ subtitleText: e.target.value }, 'Edit subtitle text')}
-                    placeholder="Type your subtitle..."
-                    className="border px-3 py-2 text-sm disabled:opacity-50"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-0.5">
-                  <div className="flex justify-between text-[11px]">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Box Darkness</span>
-                    <span className="font-mono tabular-nums">{Math.round(preview.glassOpacity * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    disabled={isLocked}
-                    min={0}
-                    max={1}
-                    step={0.02}
-                    value={preview.glassOpacity}
-                    onChange={(e) => updateLayerPreview({ glassOpacity: Number(e.target.value) }, 'Subtitle darkness')}
-                  />
-                </label>
-
-                <label className="flex flex-col gap-0.5">
-                  <div className="flex justify-between text-[11px]">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Glass Blur</span>
-                    <span className="font-mono tabular-nums">{preview.glassBlurPx}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    disabled={isLocked}
-                    min={0}
-                    max={28}
-                    step={1}
-                    value={preview.glassBlurPx}
-                    onChange={(e) => updateLayerPreview({ glassBlurPx: Number(e.target.value) }, 'Subtitle blur')}
-                  />
-                </label>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="flex flex-col gap-0.5">
-                <div className="flex justify-between text-[11px]">
-                  <span style={{ color: 'var(--hzf-text-muted)' }}>Opacity</span>
-                  <span className="font-mono tabular-nums">{currentOpacity}%</span>
-                </div>
-                <input type="range" disabled={isLocked} min={0} max={100} value={currentOpacity} onChange={(e) => applyOpacity(Number(e.target.value))} />
-              </label>
-
-              <label className="flex flex-col gap-0.5">
-                <div className="flex justify-between text-[11px]">
-                  <span style={{ color: 'var(--hzf-text-muted)' }}>Fill</span>
-                  <span className="font-mono tabular-nums">{currentFill}%</span>
-                </div>
-                <input type="range" disabled={isLocked} min={0} max={100} value={currentFill} onChange={(e) => applyFill(Number(e.target.value))} />
-              </label>
-            </div>
-
-            {(selected === 'video' || selected === 'image') && (() => {
-              const cm = cropMask?.[selected] ?? { cropTop: 0, cropBottom: 0, cropLeft: 0, cropRight: 0, maskShape: 'none' as MaskShape };
-              const maskShapes: { value: MaskShape; label: string }[] = [
-                { value: 'none', label: 'None' },
-                { value: 'rect', label: 'Box' },
-                { value: 'rounded', label: 'Rounded' },
-                { value: 'circle', label: 'Circle' },
-                { value: 'diamond', label: 'Diamond' },
-              ];
-              return (
-                <div
-                  className="hzf-card flex flex-col gap-2 border p-2.5"
-                  style={{ borderRadius: 'var(--hzf-radius-sm)', borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold">Crop & Mask (0% = No Crop)</span>
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => resetCropMask(selected)}
-                      className="border px-2 py-0.5 text-[10px] cursor-pointer disabled:opacity-40"
-                      style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)', boxShadow: 'none' }}
-                    >
-                      Reset
+              {shapes.map((sh, i) => (
+                <div key={sh.id} className="hzf-glass-card flex flex-col gap-2 p-2.5">
+                  <div className="flex items-center justify-between text-[10px] font-semibold">
+                    <span>Shape {i + 1} · {sh.kind}</span>
+                    <button type="button" onClick={() => removeShape(sh.id)} className="cursor-pointer text-red-400">
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-
-                  {selected === 'video' && (
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setVideoFit('contain')}
-                        className="flex-1 border px-2 py-1 text-[10px] font-semibold cursor-pointer"
-                        style={{
-                          borderColor: videoFit === 'contain' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                          backgroundColor: videoFit === 'contain' ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                          color: videoFit === 'contain' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                        }}
-                      >
-                        Fit (Full Frame)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setVideoFit('cover')}
-                        className="flex-1 border px-2 py-1 text-[10px] font-semibold cursor-pointer"
-                        style={{
-                          borderColor: videoFit === 'cover' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                          backgroundColor: videoFit === 'cover' ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                          color: videoFit === 'cover' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                        }}
-                      >
-                        Fill Screen
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      ['cropTop', 'Top'],
-                      ['cropBottom', 'Bottom'],
-                      ['cropLeft', 'Left'],
-                      ['cropRight', 'Right'],
-                    ] as const).map(([key, label]) => (
-                      <label key={key} className="flex flex-col gap-0.5">
-                        <div className="flex justify-between text-[10px]">
-                          <span style={{ color: 'var(--hzf-text-muted)' }}>{label}</span>
-                          <span className="font-mono tabular-nums">{cm[key]}%</span>
-                        </div>
-                        <input type="range" disabled={isLocked} min={0} max={45} value={cm[key]} onChange={(e) => updateCropMask(selected, { [key]: Number(e.target.value) })} />
-                      </label>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1">
-                    {maskShapes.map((sh) => {
-                      const active = cm.maskShape === sh.value;
-                      return (
-                        <button
-                          key={sh.value}
-                          type="button"
-                          disabled={isLocked}
-                          onClick={() => updateCropMask(selected, { maskShape: sh.value })}
-                          className="border px-1.5 py-1 text-[10px] font-semibold cursor-pointer disabled:opacity-45"
-                          style={{
-                            borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                            backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                            color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                            boxShadow: active ? undefined : 'none',
-                          }}
-                        >
-                          {sh.label}
-                        </button>
-                      );
-                    })}
+                  <div className="grid grid-cols-2 gap-2 text-[10px]">
+                    <label className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Size {sh.size}px</span>
+                      <input type="range" min={24} max={260} value={sh.size} onChange={(e) => updateShape(sh.id, { size: Number(e.target.value) })} />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Opacity {sh.opacity}%</span>
+                      <input type="range" min={10} max={100} value={sh.opacity} onChange={(e) => updateShape(sh.id, { opacity: Number(e.target.value) })} />
+                    </label>
                   </div>
                 </div>
-              );
-            })()}
-
-            <div className="flex flex-col gap-1.5">
-              <span className="font-medium" style={{ color: 'var(--hzf-text-muted)' }}>Blend Mode</span>
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-                {BLEND_OPTIONS.map((opt) => {
-                  const active = currentBlend === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => applyBlend(opt.value)}
-                      className="border px-2 py-1.5 text-[11px] font-medium cursor-pointer disabled:opacity-45"
-                      style={{
-                        borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                        backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                        color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                        boxShadow: active ? undefined : 'none',
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        )}
-        {(selected === 'video' || selected === 'image') && (
-          <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold">Color &amp; Tint</span>
-              <button
-                type="button"
-                onClick={resetColor}
-                className="hzf-glass-pill cursor-pointer px-2 py-0.5 text-[10px] font-semibold"
-              >
-                Reset
-              </button>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {COLOR_PRESETS.slice(0, 8).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => applyColorPreset(p.id)}
-                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 text-[9px] font-semibold ${colorGrade.presetId === p.id ? 'border-[#0A84FF] bg-[#0A84FF]/15' : 'border-white/10 bg-white/5'}`}
-                >
-                  <span className="h-4 w-full rounded-md" style={{ background: p.swatch }} />
-                  <span className="w-full truncate">{p.label}</span>
-                </button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <label className="flex flex-col gap-0.5 text-[10px]">
-                <span style={{ color: 'var(--hzf-text-muted)' }}>Brightness {colorGrade.exposure}%</span>
-                <input type="range" min={50} max={150} value={colorGrade.exposure} onChange={(e) => setColor({ exposure: Number(e.target.value) })} className="w-full" />
-              </label>
-              <label className="flex flex-col gap-0.5 text-[10px]">
-                <span style={{ color: 'var(--hzf-text-muted)' }}>Contrast {colorGrade.contrast}%</span>
-                <input type="range" min={50} max={160} value={colorGrade.contrast} onChange={(e) => setColor({ contrast: Number(e.target.value) })} className="w-full" />
-              </label>
-              <label className="flex flex-col gap-0.5 text-[10px]">
-                <span style={{ color: 'var(--hzf-text-muted)' }}>Saturation {colorGrade.saturation}%</span>
-                <input type="range" min={0} max={200} value={colorGrade.saturation} onChange={(e) => setColor({ saturation: Number(e.target.value) })} className="w-full" />
-              </label>
-              <label className="flex flex-col gap-0.5 text-[10px]">
-                <span style={{ color: 'var(--hzf-text-muted)' }}>Tint {colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span>
-                <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
-              </label>
-            </div>
-          </div>
+          </AccordionSection>
         )}
 
+        {/* 7. VOICE & AUDIO (All Audio controls + Free In-Browser Voice/Music/Noise Isolation) */}
+        {selected === 'voice' && (
+          <AccordionSection
+            title="Voice & Audio Mixer"
+            Icon={Music}
+            open={openSec.voice}
+            onToggle={() => toggleSec('voice')}
+            onReset={() => { setVoiceIso('off'); resetAudio(); }}
+          >
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-2">
+                <span className="truncate text-[11px] font-medium">
+                  {activeAudio ? activeAudio.name : 'No audio imported'}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {audioTrack && (
+                    <button
+                      type="button"
+                      onClick={() => toggleTrackFlag(audioTrack.id, 'muted')}
+                      className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center ${audioTrack.muted ? 'bg-red-500/80 text-white' : 'hzf-glass-pill'}`}
+                    >
+                      {audioTrack.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => audioFileRef.current?.click()}
+                    className="hzf-glass-pill-active inline-flex h-7 cursor-pointer items-center gap-1 px-2.5 text-[10px] font-semibold"
+                  >
+                    <Upload className="h-3 w-3" /> Import
+                  </button>
+                </div>
+              </div>
+
+              {/* Free Audio Isolation Presets */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
+                  Smart Voice / Music / Noise Filter ($0 Free)
+                </span>
+                <div className="grid grid-cols-4 gap-1">
+                  {([
+                    { id: 'off', label: 'Original' },
+                    { id: 'voice', label: 'Voice Only' },
+                    { id: 'music', label: 'Music Boost' },
+                    { id: 'denoise', label: 'Denoise' },
+                  ] as const).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => applyVoiceSeparation(m.id)}
+                      className={`cursor-pointer py-1.5 text-[9px] font-semibold ${voiceIso === m.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Voice Presets */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {AUDIO_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyAudioPreset(p.id)}
+                    className={`cursor-pointer py-1.5 text-[10px] font-semibold ${audioMix.presetId === p.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-[10px]">
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Volume</span><span className="font-semibold tabular-nums">{audioMix.volume}%</span></div>
+                  <input type="range" min={0} max={150} value={audioMix.volume} onChange={(e) => setAudio({ volume: Number(e.target.value) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Clarity</span><span className="font-semibold tabular-nums">{audioMix.clarity}%</span></div>
+                  <input type="range" min={0} max={100} value={audioMix.clarity} onChange={(e) => setAudio({ clarity: Number(e.target.value) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Bass</span><span className="font-semibold tabular-nums">{audioMix.bass} dB</span></div>
+                  <input type="range" min={-12} max={12} value={audioMix.bass} onChange={(e) => setAudio({ bass: Number(e.target.value) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Treble</span><span className="font-semibold tabular-nums">{audioMix.treble} dB</span></div>
+                  <input type="range" min={-12} max={12} value={audioMix.treble} onChange={(e) => setAudio({ treble: Number(e.target.value) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Fade In</span><span className="font-semibold tabular-nums">{audioMix.fadeInSec.toFixed(1)}s</span></div>
+                  <input type="range" min={0} max={5} step={0.1} value={audioMix.fadeInSec} onChange={(e) => setAudio({ fadeInSec: Number(e.target.value) })} />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Fade Out</span><span className="font-semibold tabular-nums">{audioMix.fadeOutSec.toFixed(1)}s</span></div>
+                  <input type="range" min={0} max={5} step={0.1} value={audioMix.fadeOutSec} onChange={(e) => setAudio({ fadeOutSec: Number(e.target.value) })} />
+                </label>
+              </div>
+              <p className="text-[9px] leading-relaxed" style={{ color: 'var(--hzf-text-muted)' }}>
+                Note: Full AI neural stem separation (splitting a song into separate stems) requires a heavy server GPU model; these buttons apply fast, free browser EQ/filter presets directly to your audio.
+              </p>
+            </div>
+          </AccordionSection>
+        )}
       </div>
     </div>
   );
