@@ -393,7 +393,7 @@ export function PreviewPanel() {
   });
   const pickBg = (bg: string) => {
     setCanvasBg(bg);
-    try { localStorage.setItem('hzf-tv-canvas-bg', bg); } catch {}
+        window.dispatchEvent(new CustomEvent('hzf-canvas-bg', { detail: bg }));
   };
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -1634,7 +1634,8 @@ if ((exportAbortRef.current as string) === 'cancel') {
                     : 'clamp(1.6rem, 5vw, 3rem)',
                 mixBlendMode: preview.blendMode,
                 opacity: (preview.opacity / 100) * (preview.fill / 100),
-                textShadow: '0 2px 20px rgba(0,0,0,0.45)',
+                color: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? '#0A0A0D' : '#FFFFFF',
+                textShadow: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? 'none' : '0 2px 20px rgba(0,0,0,0.45)',
               }}
             >
               {preview.sampleText || 'TITLE TEXT'}
