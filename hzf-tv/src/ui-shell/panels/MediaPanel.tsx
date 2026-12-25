@@ -1,8 +1,9 @@
-import { Check, Film, Image, Music, Trash2, Upload } from 'lucide-react';
+import { Check, Film, Image, Music, Sparkles, Trash2, Upload } from 'lucide-react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { type MediaItem, useProjectStore } from '../../stores/projectStore';
 import { useTimelineStore } from '../../stores/timelineStore';
+import { extractVideoFrameBlob, removeImageBackground } from '../../utils/bgRemoval';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -267,6 +268,8 @@ export function MediaPanel() {
   const replaceTargetIdRef = useRef<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [bgBusyId, setBgBusyId] = useState<string | null>(null);
+  const [bgProgressText, setBgProgressText] = useState<string>('');
 
   useEffect(() => {
     void hydrateLocalMedia();
@@ -367,6 +370,50 @@ export function MediaPanel() {
       playback.setTime(0);
     }
     setNotice(`Active on stage: ${asset.name}. Tap Monitor below.`);
+  };
+
+  const handleRemoveBg = async (asset: MediaItem) => {
+    if (!asset.objectUrl || bgBusyId) return;
+    setBgBusyId(asset.id);
+    setBgProgressText('Starting AI cutout...');
+    setNotice(null);
+    try {
+      let sourceUrl = asset.objectUrl;
+      let tempUrl: string | null = null;
+      if (asset.type === 'video') {
+        const frameBlob = await extractVideoFrameBlob(asset.objectUrl, usePlaybackStore.getState().currentTime || 0.2);
+        tempUrl = URL.createObjectURL(frameBlob);
+        sourceUrl = tempUrl;
+      }
+      const { blob, objectUrl } = await removeImageBackground(sourceUrl, (_pct, label) => {
+        setBgProgressText(label);
+      });
+      if (tempUrl) URL.revokeObjectURL(tempUrl);
+      const baseName = asset.name.replace(/\.[^.]+$/, '');
+      const file = new File([blob], `${baseName}-cutout.png`, { type: 'image/png' });
+      const newItem: MediaItem = {
+        id: `bg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: `${baseName} (No BG)`,
+        type: 'image',
+        durationSec: asset.durationSec ?? 5,
+        sizeLabel: `${formatBytes(blob.size)} • AI Cutout`,
+        addedAt: Date.now(),
+        isLocal: true,
+        objectUrl,
+        thumbnailUrl: objectUrl,
+        width: asset.width,
+        height: asset.height,
+      };
+      addMediaItem(newItem, file);
+      setActiveMedia('image', newItem.id);
+      setNotice(`Background removed! Added "${newItem.name}" to your stage.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Background removal failed';
+      setNotice(`Could not remove background: ${msg}.`);
+    } finally {
+      setBgBusyId(null);
+      setBgProgressText('');
+    }
   };
 
   const isAssetActive = (asset: MediaItem) => {
@@ -509,6 +556,23 @@ export function MediaPanel() {
                     {formatDuration(asset.durationSec)}
                   </span>
                 ) : null}
+
+                {asset.isLocal && asset.objectUrl && (asset.type === 'image' || asset.type === 'video') && (
+                  <button
+                    type="button"
+                    disabled={bgBusyId !== null}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleRemoveBg(asset);
+                    }}
+                    title="AI Remove Background (1-tap local cutout)"
+                    className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[9px] font-semibold disabled:opacity-50"
+                    style={{ color: '#A6D1FF' }}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>{bgBusyId === asset.id ? (bgProgressText || 'Working...') : 'Remove BG'}</span>
+                  </button>
+                )}
 
                 {asset.id !== 'sample-1' && (
                   <button
