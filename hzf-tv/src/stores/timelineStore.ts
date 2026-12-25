@@ -184,8 +184,8 @@ const initialLayerPreview: LayerPreviewState = {
   blendMode: 'normal',
   opacity: 100,
   fill: 100,
-  glassBlurPx: 14,
-  glassOpacity: 0.62,
+  glassBlurPx: 0,
+  glassOpacity: 0,
   showSafeZone: false,
   textBehindHint: false,
   aspectPreset: '16:9',
@@ -443,7 +443,7 @@ export const useTimelineStore = create<TimelineState>()(
         }),
     }),
     {
-      name: 'hzf-tv-timeline-v2',
+      name: 'hzf-tv-timeline-v3',
       partialize: (state) => ({
         tracks: state.tracks,
         selectedTrackId: state.selectedTrackId,
