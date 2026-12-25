@@ -177,7 +177,7 @@ button[style*="background-color: var(--hzf-accent)"] {
     var(--hzf-accent-bottom) 100%
   ) !important;
   border-color: rgba(255, 255, 255, 0.28) !important;
-  color: #ffffff !important;
+    color: var(--hzf-accent-ink, #ffffff) !important;
   box-shadow:
     0 6px 18px var(--hzf-accent-glow),
     inset 0 1px 0 rgba(255, 255, 255, 0.42),
