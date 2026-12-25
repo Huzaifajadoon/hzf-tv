@@ -1,36 +1,34 @@
-import { useEffect } from 'react';
-import { useUiStore } from './stores/uiStore';
-import { ThemeDrawer } from './ui-shell/ThemeDrawer';
+import { useEffect, useState } from 'react';
 import { TopBar } from './ui-shell/TopBar';
 import { Workspace } from './ui-shell/Workspace';
 
+function getSystemScheme(): 'dark' | 'light' {
+  if (typeof window === 'undefined' || !window.matchMedia) return 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
 export function App() {
-  const theme = useUiStore((s) => s.theme);
+  const [scheme, setScheme] = useState<'dark' | 'light'>(getSystemScheme);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onChange = (e: MediaQueryListEvent) => setScheme(e.matches ? 'light' : 'dark');
+    setScheme(mq.matches ? 'light' : 'dark');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty('--hzf-bg', theme.bg);
-    root.style.setProperty('--hzf-surface', theme.surface);
-    root.style.setProperty('--hzf-surface-alt', theme.surfaceAlt);
-    root.style.setProperty('--hzf-border', theme.border);
-    root.style.setProperty('--hzf-text', theme.text);
-    root.style.setProperty('--hzf-text-muted', theme.textMuted);
-    root.style.setProperty('--hzf-accent', theme.accent);
-    root.style.setProperty('--hzf-accent-2', theme.accentSecondary);
-    root.style.setProperty('--hzf-playhead', theme.playhead);
-    root.style.setProperty('--hzf-radius', `${theme.radiusPx}px`);
-    root.style.setProperty('--hzf-radius-sm', `${Math.max(2, theme.radiusPx - 4)}px`);
-    root.style.setProperty('--hzf-glass-blur', `${theme.glassBlurPx}px`);
-    root.style.fontSize = `${theme.fontScalePct}%`;
-    root.dir = theme.rtlUi ? 'rtl' : 'ltr';
-    root.setAttribute('data-hzf-theme', theme.presetId);
-  }, [theme]);
+    root.setAttribute('data-color-scheme', scheme);
+    root.setAttribute('data-hzf-theme', scheme === 'light' ? 'apple-light' : 'apple-ios-dark');
+    root.dir = 'ltr';
+  }, [scheme]);
 
   return (
     <div
       className="flex h-dvh w-screen flex-col overflow-hidden"
       style={{
-        backgroundColor: 'var(--hzf-bg)',
         color: 'var(--hzf-text)',
       }}
     >
@@ -38,7 +36,6 @@ export function App() {
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <Workspace />
       </main>
-      <ThemeDrawer />
     </div>
   );
 }
