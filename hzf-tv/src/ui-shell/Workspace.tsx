@@ -295,7 +295,13 @@ function MobileMiniPreview() {
             className="h-full w-full"
             style={{
               objectFit: videoFit === 'cover' ? 'cover' : 'contain',
-              clipPath: buildClipPath(cropMask?.video),
+              clipPath: buildClipPath({
+                maskShape: cropMask?.video?.maskShape ?? 'none',
+                cropTop: evaluateKeyframeValue(keyframes, 'video', 'cropTop', currentTime, cropMask?.video?.cropTop ?? 0),
+                cropBottom: evaluateKeyframeValue(keyframes, 'video', 'cropBottom', currentTime, cropMask?.video?.cropBottom ?? 0),
+                cropLeft: evaluateKeyframeValue(keyframes, 'video', 'cropLeft', currentTime, cropMask?.video?.cropLeft ?? 0),
+                cropRight: evaluateKeyframeValue(keyframes, 'video', 'cropRight', currentTime, cropMask?.video?.cropRight ?? 0),
+              }),
               transform: videoKf.transform,
               opacity: videoKf.opacity,
             }}
@@ -306,7 +312,13 @@ function MobileMiniPreview() {
             alt=""
             className="h-full w-full object-contain"
             style={{
-              clipPath: buildClipPath(cropMask?.image),
+              clipPath: buildClipPath({
+                maskShape: cropMask?.image?.maskShape ?? 'none',
+                cropTop: evaluateKeyframeValue(keyframes, 'image', 'cropTop', currentTime, cropMask?.image?.cropTop ?? 0),
+                cropBottom: evaluateKeyframeValue(keyframes, 'image', 'cropBottom', currentTime, cropMask?.image?.cropBottom ?? 0),
+                cropLeft: evaluateKeyframeValue(keyframes, 'image', 'cropLeft', currentTime, cropMask?.image?.cropLeft ?? 0),
+                cropRight: evaluateKeyframeValue(keyframes, 'image', 'cropRight', currentTime, cropMask?.image?.cropRight ?? 0),
+              }),
               transform: imageKf.transform,
               opacity: imageKf.opacity,
             }}
@@ -498,7 +510,7 @@ export function Workspace() {
           {mobileTab === 'transcript' && <TranscriptPanel />}
           {mobileTab === 'timeline' && <TimelinePanel />}
         </div>
-          {mobileTab === 'preview' && <QuickActionBar />}
+        {mobileTab === 'preview' && <QuickActionBar />}
         <nav
           className="grid shrink-0 grid-cols-5 gap-1 border-t px-2 py-1.5"
           style={{
