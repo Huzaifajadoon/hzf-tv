@@ -1606,13 +1606,18 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 videoFit === 'cover' ? 'object-cover' : 'object-contain'
               }`}
               style={{
-                left: `${50 + videoT.x}%`,
-                top: `${50 + videoT.y}%`,
-                transform: `translate(-50%, -50%) scale(${videoT.scale})`,
+                left: `${50 + videoT.x + kfX('video')}%`,
+                top: `${50 + videoT.y + kfY('video')}%`,
+                transform: `translate(-50%, -50%) scale(${videoT.scale * kfScale('video')}) rotate(${kfRot('video')}deg)`,
                 mixBlendMode: videoTrack?.blendMode ?? 'normal',
-                opacity: videoHidden ? 0 : ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000,
-                clipPath: buildClipPath(cropMask?.video),
-              }}
+                opacity: videoHidden ? 0 : (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * kfOp('video'),
+                clipPath: buildClipPath({
+                  maskShape: cropMask?.video?.maskShape ?? 'none',
+                  cropTop: evaluateKeyframeValue(keyframes, 'video', 'cropTop', currentTime, cropMask?.video?.cropTop ?? 0),
+                  cropBottom: evaluateKeyframeValue(keyframes, 'video', 'cropBottom', currentTime, cropMask?.video?.cropBottom ?? 0),
+                  cropLeft: evaluateKeyframeValue(keyframes, 'video', 'cropLeft', currentTime, cropMask?.video?.cropLeft ?? 0),
+                  cropRight: evaluateKeyframeValue(keyframes, 'video', 'cropRight', currentTime, cropMask?.video?.cropRight ?? 0),
+                }),
             />
           )}
           {activeImage?.objectUrl && !imageHidden && (
