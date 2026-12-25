@@ -209,25 +209,27 @@ export function InspectorPanel() {
                 Add a Shape
               </span>
               <div className="grid grid-cols-3 gap-1.5">
-                {SHAPE_KINDS.map(({ value, label, Icon }) => (
+                {SHAPE_KINDS.map(({ value, label }) => (
                   <button
                     key={value}
                     type="button"
                     onClick={() => addShape(value, shapeColor)}
-                    className="flex flex-col items-center justify-center gap-1 border py-2.5 text-[10px] font-semibold cursor-pointer"
-                    style={{
-                      borderRadius: 'var(--hzf-radius-sm)',
-                      borderColor: 'var(--hzf-border)',
-                      backgroundColor: 'var(--hzf-surface-alt)',
-                      color: 'var(--hzf-text)',
-                      boxShadow: 'none',
-                    }}
+                    className="hzf-glass-card flex cursor-pointer flex-col items-center justify-center gap-1.5 py-2.5 text-[10px] font-semibold"
+                    style={{ color: 'var(--hzf-text)' }}
                   >
-                    <Icon
-                      className={value === 'pill' ? 'h-4 w-7' : value === 'rounded' ? 'h-4 w-4 rounded' : 'h-4 w-4'}
-                      fill={value !== 'line' && value !== 'arrow' ? shapeColor : 'none'}
-                      color={shapeColor}
-                    />
+                    <svg width="36" height="20" viewBox="0 0 36 20" aria-hidden="true">
+                      {value === 'rect' && <rect x="5" y="2" width="26" height="16" rx="1" fill={shapeColor} />}
+                      {value === 'rounded' && <rect x="5" y="2" width="26" height="16" rx="5.5" fill={shapeColor} />}
+                      {value === 'circle' && <circle cx="18" cy="10" r="8" fill={shapeColor} />}
+                      {value === 'pill' && <rect x="2" y="4" width="32" height="12" rx="6" fill={shapeColor} />}
+                      {value === 'line' && <line x1="3" y1="10" x2="33" y2="10" stroke={shapeColor} strokeWidth="3.5" strokeLinecap="round" />}
+                      {value === 'arrow' && (
+                        <>
+                          <line x1="3" y1="10" x2="28" y2="10" stroke={shapeColor} strokeWidth="3" strokeLinecap="round" />
+                          <polyline points="21,4 30,10 21,16" fill="none" stroke={shapeColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                        </>
+                      )}
+                    </svg>
                     <span>{label}</span>
                   </button>
                 ))}
@@ -548,7 +550,7 @@ export function InspectorPanel() {
                   style={{ borderRadius: 'var(--hzf-radius-sm)', borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold">Crop & Mask (0% default)</span>
+                    <span className="font-semibold">Crop & Mask (0% = No Crop)</span>
                     <button
                       type="button"
                       disabled={isLocked}
