@@ -1600,16 +1600,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
               }}
             />
           )}
-            {!activeVideo && (
-            <div
-              className="pointer-events-none absolute z-0 h-32 w-32 rounded-full opacity-55 blur-2xl"
-              style={{
-                background: 'linear-gradient(135deg, var(--hzf-accent), #38BDF8)',
-                left: `${12 + (currentTime / Math.max(1, duration)) * 60}%`,
-                top: `${22 + Math.sin((currentTime / Math.max(1, duration)) * Math.PI * 2) * 18}%`,
-              }}
-            />
-          )}
+          color: canvasBg.toLowerCase() === '#ffffff' ? '#0A0A0C' : '#FFFFFF',
           {activeImage?.objectUrl && !imageHidden && (
             <img
               ref={imageRef}
