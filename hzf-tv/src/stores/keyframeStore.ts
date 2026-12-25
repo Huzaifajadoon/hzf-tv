@@ -1,8 +1,19 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type KeyframeTarget = 'video' | 'image' | 'text' | 'subtitle' | 'audio';
-export type KeyframeProp = 'scale' | 'x' | 'y' | 'opacity' | 'rotate' | 'volume';
+export type KeyframeTarget = 'video' | 'image' | 'text' | 'subtitle' | 'audio' | 'shape';
+export type KeyframeProp =
+  | 'scale'
+  | 'x'
+  | 'y'
+  | 'opacity'
+  | 'rotate'
+  | 'volume'
+  | 'cropTop'
+  | 'cropBottom'
+  | 'cropLeft'
+  | 'cropRight'
+  | 'size';
 export type EasingType = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'spring';
 
 export interface KeyframeItem {
@@ -26,13 +37,15 @@ export interface ShapeOverlay {
   y: number;
 }
 
-function applyEasing(t: number, easing: EasingType): number {
+export function applyEasing(t: number, easing: EasingType): number {
   const c = Math.max(0, Math.min(1, t));
   if (easing === 'easeIn') return c * c * c;
   if (easing === 'easeOut') return 1 - Math.pow(1 - c, 3);
   if (easing === 'easeInOut') return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
   if (easing === 'spring') {
-    return c === 0 || c === 1 ? c : 1 - Math.pow(2, -10 * c) * Math.cos((c * 10 - 0.75) * ((2 * Math.PI) / 3));
+    return c === 0 || c === 1
+      ? c
+      : 1 - Math.pow(2, -10 * c) * Math.cos((c * 10 - 0.75) * ((2 * Math.PI) / 3));
   }
   return c;
 }
@@ -65,8 +78,17 @@ export function evaluateKeyframeValue(
 interface KeyframeStoreState {
   keyframes: KeyframeItem[];
   shapes: ShapeOverlay[];
-  addKeyframe: (target: KeyframeTarget, prop: KeyframeProp, time: number, value: number, easing: EasingType) => void;
+  addKeyframe: (
+    target: KeyframeTarget,
+    prop: KeyframeProp,
+    time: number,
+    value: number,
+    easing: EasingType,
+  ) => void;
+  setSegmentEasing: (target: KeyframeTarget, prop: KeyframeProp, easing: EasingType) => void;
+  removeKeyframeAt: (target: KeyframeTarget, prop: KeyframeProp, time: number) => void;
   removeKeyframe: (id: string) => void;
+  clearPropertyKeyframes: (target: KeyframeTarget, prop: KeyframeProp) => void;
   clearKeyframes: (target?: KeyframeTarget) => void;
   addShape: (kind: ShapeKind, color: string) => void;
   updateShape: (id: string, patch: Partial<ShapeOverlay>) => void;
@@ -81,18 +103,35 @@ export const useKeyframeStore = create<KeyframeStoreState>()(
       shapes: [],
       addKeyframe: (target, prop, time, value, easing) =>
         set((s) => {
+          const roundedTime = Number(time.toFixed(2));
           const id = `kf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           const filtered = s.keyframes.filter(
-            (k) => !(k.target === target && k.prop === prop && Math.abs(k.time - time) < 0.08),
+            (k) => !(k.target === target && k.prop === prop && Math.abs(k.time - roundedTime) < 0.08),
           );
           return {
-            keyframes: [...filtered, { id, target, prop, time: Number(time.toFixed(2)), value, easing }].sort(
+            keyframes: [...filtered, { id, target, prop, time: roundedTime, value, easing }].sort(
               (a, b) => a.time - b.time,
             ),
           };
         }),
+      setSegmentEasing: (target, prop, easing) =>
+        set((s) => ({
+          keyframes: s.keyframes.map((k) =>
+            k.target === target && k.prop === prop ? { ...k, easing } : k,
+          ),
+        })),
+      removeKeyframeAt: (target, prop, time) =>
+        set((s) => ({
+          keyframes: s.keyframes.filter(
+            (k) => !(k.target === target && k.prop === prop && Math.abs(k.time - time) < 0.08),
+          ),
+        })),
       removeKeyframe: (id) =>
         set((s) => ({ keyframes: s.keyframes.filter((k) => k.id !== id) })),
+      clearPropertyKeyframes: (target, prop) =>
+        set((s) => ({
+          keyframes: s.keyframes.filter((k) => !(k.target === target && k.prop === prop)),
+        })),
       clearKeyframes: (target) =>
         set((s) => ({
           keyframes: target ? s.keyframes.filter((k) => k.target !== target) : [],
