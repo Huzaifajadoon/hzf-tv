@@ -1,263 +1,43 @@
 @import "tailwindcss";
 
-/* ═══════════════════════════════════════════════════════════════════
-   Jadoon Agency — True 5-OS Design System
-   Each theme transforms geometry, fonts, surfaces, blur, shadows,
-   and press animations so every OS feels unmistakably real.
-   ═══════════════════════════════════════════════════════════════════ */
-
-:root,
-:root[data-color-scheme="dark"] {
+:root {
   color-scheme: dark;
-  --hzf-bg: #07080d;
-  --hzf-bg-glow-1: rgba(10, 132, 255, 0.20);
-  --hzf-bg-glow-2: rgba(94, 92, 230, 0.16);
-  --hzf-bg-glow-3: rgba(48, 209, 88, 0.08);
-  --hzf-bg-image:
-    radial-gradient(ellipse 80% 55% at 18% 0%, var(--hzf-bg-glow-1), transparent 62%),
-    radial-gradient(ellipse 70% 50% at 88% 12%, var(--hzf-bg-glow-2), transparent 60%),
-    radial-gradient(ellipse 75% 55% at 50% 100%, var(--hzf-bg-glow-3), transparent 65%);
 
-  --hzf-surface: rgba(28, 28, 34, 0.68);
-  --hzf-surface-alt: rgba(44, 44, 52, 0.56);
-  --hzf-surface-solid: #1c1c1e;
-  --hzf-border: rgba(255, 255, 255, 0.14);
+  /* Apple Liquid Glass / Glastic Studio Palette */
+  --hzf-bg: #07090e;
+  --hzf-bg-glow-1: rgba(10, 132, 255, 0.16);
+  --hzf-bg-glow-2: rgba(100, 210, 255, 0.08);
+  --hzf-bg-glow-3: rgba(191, 90, 242, 0.08);
+
+  --hzf-surface: rgba(20, 24, 34, 0.62);
+  --hzf-surface-alt: rgba(255, 255, 255, 0.065);
+  --hzf-surface-solid: rgba(14, 17, 24, 0.88);
+  --hzf-surface-elevated: rgba(28, 33, 46, 0.78);
+
+  --hzf-text: #f5f7fc;
+  --hzf-text-muted: rgba(235, 240, 250, 0.62);
+
+  --hzf-border: rgba(255, 255, 255, 0.13);
   --hzf-border-strong: rgba(255, 255, 255, 0.24);
-  --hzf-specular: rgba(255, 255, 255, 0.28);
-  --hzf-specular-soft: rgba(255, 255, 255, 0.12);
+  --hzf-specular: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
 
-  --hzf-text: #f5f5f7;
-  --hzf-text-muted: rgba(235, 235, 245, 0.64);
-  --hzf-accent: #f5f5f7;
-  --hzf-accent-top: #ffffff;
-  --hzf-accent-bottom: #d8d8de;
-  --hzf-accent-ink: #0a0a0d;
-  --hzf-accent-glow: rgba(255, 255, 255, 0.22);
-  --hzf-accent-2: #30d158;
-  --hzf-playhead: #ff453a;
-
-  --hzf-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-  --hzf-radius: 22px;
-  --hzf-radius-sm: 14px;
-  --hzf-btn-radius: 9999px;
-  --hzf-glass-blur: 24px;
-  --hzf-glass-sat: 190%;
-  --hzf-btn-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --hzf-btn-dur: 0.18s;
-  --hzf-btn-press-scale: 0.945;
-
-  --hzf-shadow-glass: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.06);
-  --hzf-shadow-btn: 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --hzf-shadow-btn-active: 0 1px 4px rgba(0, 0, 0, 0.40), inset 0 1px 3px rgba(0, 0, 0, 0.28);
-}
-
-:root[data-color-scheme="light"] {
-  color-scheme: light;
-  --hzf-bg: #f2f2f7;
-  --hzf-bg-glow-1: rgba(0, 122, 255, 0.14);
-  --hzf-bg-glow-2: rgba(88, 86, 214, 0.10);
-  --hzf-bg-glow-3: rgba(52, 199, 89, 0.08);
-  --hzf-bg-image:
-    radial-gradient(ellipse 80% 55% at 18% 0%, var(--hzf-bg-glow-1), transparent 62%),
-    radial-gradient(ellipse 70% 50% at 88% 12%, var(--hzf-bg-glow-2), transparent 60%),
-    radial-gradient(ellipse 75% 55% at 50% 100%, var(--hzf-bg-glow-3), transparent 65%);
-
-  --hzf-surface: rgba(255, 255, 255, 0.74);
-  --hzf-surface-alt: rgba(255, 255, 255, 0.62);
-  --hzf-surface-solid: #ffffff;
-  --hzf-border: rgba(0, 0, 0, 0.09);
-  --hzf-border-strong: rgba(0, 0, 0, 0.16);
-  --hzf-specular: rgba(255, 255, 255, 0.95);
-  --hzf-specular-soft: rgba(255, 255, 255, 0.72);
-
-  --hzf-text: #0a0a0d;
-  --hzf-text-muted: rgba(60, 60, 67, 0.68);
-  --hzf-accent: #1c1c1e;
-  --hzf-accent-top: #3a3a3c;
-  --hzf-accent-bottom: #0a0a0d;
+  --hzf-accent: #0a84ff;
+  --hzf-accent-top: #409cff;
+  --hzf-accent-bottom: #0066dc;
   --hzf-accent-ink: #ffffff;
-  --hzf-accent-glow: rgba(0, 0, 0, 0.18);
-  --hzf-accent-2: #34c759;
-  --hzf-playhead: #ff3b30;
+  --hzf-accent-glow: rgba(10, 132, 255, 0.42);
+  --hzf-playhead: #ffd60a;
 
-  --hzf-shadow-glass: 0 10px 28px rgba(0, 0, 0, 0.08), 0 1px 0 rgba(255, 255, 255, 0.85);
-  --hzf-shadow-btn: 0 3px 10px rgba(0, 0, 0, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --hzf-shadow-btn-active: 0 1px 3px rgba(0, 0, 0, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
-/* ── 1. Apple iOS Glass (default frosted translucent pills) ── */
-:root[data-hzf-theme="apple-ios-dark"] {
-  --hzf-radius: 22px;
-  --hzf-radius-sm: 14px;
-  --hzf-btn-radius: 9999px;
-  --hzf-glass-blur: 28px;
-  --hzf-glass-sat: 200%;
-  --hzf-btn-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --hzf-btn-dur: 0.2s;
-  --hzf-btn-press-scale: 0.945;
-}
-
-/* ── 2. Apple Light (clean bright frosted macOS/iOS) ── */
-:root[data-hzf-theme="apple-light"] {
-  color-scheme: light;
-  --hzf-bg: #f2f2f7;
-  --hzf-surface: rgba(255, 255, 255, 0.80);
-  --hzf-surface-alt: rgba(242, 242, 247, 0.85);
-  --hzf-surface-solid: #ffffff;
-  --hzf-border: rgba(0, 0, 0, 0.08);
-  --hzf-border-strong: rgba(0, 0, 0, 0.14);
-  --hzf-text: #000000;
-  --hzf-text-muted: #636366;
-  --hzf-radius: 20px;
+  --hzf-radius: 18px;
   --hzf-radius-sm: 12px;
   --hzf-btn-radius: 9999px;
-  --hzf-glass-blur: 24px;
-  --hzf-glass-sat: 180%;
-  --hzf-btn-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --hzf-btn-dur: 0.18s;
-  --hzf-btn-press-scale: 0.955;
-  --hzf-shadow-btn: 0 2px 8px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --hzf-glass-blur: 22px;
 }
 
-/* ── 3. Samsung One UI (deep AMOLED, ultra-rounded squircles, soft bounce) ── */
-:root[data-hzf-theme="samsung-one-ui"] {
-  --hzf-bg: #010101;
-  --hzf-bg-image: none;
-  --hzf-surface: #17171a;
-  --hzf-surface-alt: #242428;
-  --hzf-surface-solid: #17171a;
-  --hzf-border: #2c2c33;
-  --hzf-border-strong: #3e3e47;
-  --hzf-text: #fafafa;
-  --hzf-text-muted: #a1a1aa;
-  --hzf-font: "Roboto", "SamsungOne", -apple-system, system-ui, sans-serif;
-  --hzf-radius: 28px;
-  --hzf-radius-sm: 20px;
-  --hzf-btn-radius: 26px;
-  --hzf-glass-blur: 0px;
-  --hzf-glass-sat: 100%;
-  --hzf-btn-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --hzf-btn-dur: 0.24s;
-  --hzf-btn-press-scale: 0.92;
-  --hzf-shadow-glass: none;
-  --hzf-shadow-btn: 0 2px 0 rgba(0, 0, 0, 0.45);
-  --hzf-shadow-btn-active: 0 0 0 transparent;
-}
-
-:root[data-hzf-theme="samsung-one-ui"][data-color-scheme="light"] {
-  --hzf-bg: #f1f2f6;
-  --hzf-surface: #ffffff;
-  --hzf-surface-alt: #e9ecf2;
-  --hzf-surface-solid: #ffffff;
-  --hzf-border: #dde1e8;
-  --hzf-border-strong: #c9cfd9;
-  --hzf-text: #111114;
-  --hzf-text-muted: #646872;
-  --hzf-shadow-btn: 0 1px 3px rgba(0, 0, 0, 0.06);
-}
-
-/* ── 4. Google Pixel You (flat Material You tonal pills, zero blur/shadow) ── */
-:root[data-hzf-theme="pixel-material"] {
-  --hzf-bg: #141218;
-  --hzf-bg-image: none;
-  --hzf-surface: #211f26;
-  --hzf-surface-alt: #2b2930;
-  --hzf-surface-solid: #211f26;
-  --hzf-border: transparent;
-  --hzf-border-strong: #49454f;
-  --hzf-text: #e6e0e9;
-  --hzf-text-muted: #cac4d0;
-  --hzf-font: "Google Sans", "Product Sans", "Roboto", system-ui, sans-serif;
-  --hzf-radius: 28px;
-  --hzf-radius-sm: 18px;
-  --hzf-btn-radius: 9999px;
-  --hzf-glass-blur: 0px;
-  --hzf-glass-sat: 100%;
-  --hzf-btn-ease: cubic-bezier(0.2, 0, 0, 1);
-  --hzf-btn-dur: 0.2s;
-  --hzf-btn-press-scale: 0.96;
-  --hzf-shadow-glass: none;
-  --hzf-shadow-btn: none;
-  --hzf-shadow-btn-active: none;
-}
-
-:root[data-hzf-theme="pixel-material"][data-color-scheme="light"] {
-  --hzf-bg: #fef7ff;
-  --hzf-surface: #f3edf7;
-  --hzf-surface-alt: #e8def8;
-  --hzf-surface-solid: #f3edf7;
-  --hzf-border: transparent;
-  --hzf-border-strong: #79747e;
-  --hzf-text: #1d1b20;
-  --hzf-text-muted: #49454f;
-}
-
-/* ── 5. Nothing OS (dot-grid canvas, sharp 2px corners, monospace, mechanical snap) ── */
-:root[data-hzf-theme="nothing-os"] {
-  --hzf-bg: #000000;
-  --hzf-bg-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
-  --hzf-surface: #0a0a0a;
-  --hzf-surface-alt: #141414;
-  --hzf-surface-solid: #0a0a0a;
-  --hzf-border: #333333;
-  --hzf-border-strong: #555555;
-  --hzf-text: #ffffff;
-  --hzf-text-muted: #8e8e93;
-  --hzf-playhead: #d71921;
-  --hzf-font: ui-monospace, "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, monospace;
-  --hzf-radius: 2px;
-  --hzf-radius-sm: 2px;
-  --hzf-btn-radius: 2px;
-  --hzf-glass-blur: 0px;
-  --hzf-glass-sat: 100%;
-  --hzf-btn-ease: steps(2, end);
-  --hzf-btn-dur: 0.08s;
-  --hzf-btn-press-scale: 0.97;
-  --hzf-shadow-glass: none;
-  --hzf-shadow-btn: none;
-  --hzf-shadow-btn-active: none;
-}
-
-:root[data-hzf-theme="nothing-os"][data-color-scheme="light"] {
-  --hzf-bg: #f4f4f2;
-  --hzf-bg-image: radial-gradient(rgba(0, 0, 0, 0.14) 1px, transparent 1px);
-  --hzf-surface: #ffffff;
-  --hzf-surface-alt: #e8e8e4;
-  --hzf-surface-solid: #ffffff;
-  --hzf-border: #c7c7c2;
-  --hzf-border-strong: #111111;
-  --hzf-text: #111111;
-  --hzf-text-muted: #5a5a55;
-}
-
-:root[data-hzf-theme="nothing-os"] body {
-  background-size: 16px 16px;
-}
-
-:root[data-hzf-theme="nothing-os"] button {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-:root[data-hzf-theme="nothing-os"] .hzf-dock,
-:root[data-hzf-theme="nothing-os"] .hzf-card {
-  border-radius: 2px !important;
-}
-
-:root[data-hzf-theme="pixel-material"] .hzf-dock {
-  background: var(--hzf-surface-alt) !important;
-  border-color: transparent !important;
-}
-
-:root[data-hzf-theme="samsung-one-ui"] .hzf-dock,
-:root[data-hzf-theme="samsung-one-ui"] .hzf-card {
-  border-radius: 28px !important;
-}
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 html,
@@ -265,139 +45,123 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  font-family: var(--hzf-font);
-  color: var(--hzf-text);
+  padding: 0;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   background-color: var(--hzf-bg);
-  background-image: var(--hzf-bg-image);
-  background-attachment: fixed;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-#root > div {
-  background-color: transparent !important;
-}
-
-/* ── Dockview tokens synced to theme ── */
-.hzf-dockview {
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.hzf-dockview .dv-dockview,
-.hzf-dockview .dockview-theme-dark {
-  --dv-group-view-background-color: transparent;
-  --dv-tabs-and-actions-container-background-color: var(--hzf-surface);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--hzf-surface-alt);
-  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--hzf-surface-alt);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-tab-divider-color: var(--hzf-border);
-  --dv-tabs-container-scrollbar-color: var(--hzf-border);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 15% 0%, var(--hzf-bg-glow-1), transparent 60%),
+    radial-gradient(ellipse 65% 45% at 88% 8%, var(--hzf-bg-glow-2), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 50% 100%, var(--hzf-bg-glow-3), transparent 60%);
   color: var(--hzf-text);
-  height: 100%;
-  width: 100%;
 }
 
-.hzf-layout-locked .dv-sash {
-  pointer-events: none !important;
-  cursor: default !important;
-}
-
-/* ── Chrome surfaces (blur only when theme defines glass-blur > 0) ── */
+/* Liquid Glass Header */
 header {
-  background: var(--hzf-surface) !important;
-  border-color: var(--hzf-border) !important;
-  backdrop-filter: blur(var(--hzf-glass-blur)) saturate(var(--hzf-glass-sat));
-  -webkit-backdrop-filter: blur(var(--hzf-glass-blur)) saturate(var(--hzf-glass-sat));
+  background: linear-gradient(180deg, rgba(28, 33, 46, 0.72), rgba(16, 20, 29, 0.56)) !important;
+  backdrop-filter: blur(var(--hzf-glass-blur)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--hzf-glass-blur)) saturate(165%);
+  border-bottom: 1px solid var(--hzf-border) !important;
+  box-shadow: var(--hzf-specular), 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
+/* Liquid Glass Floating Dock */
 .hzf-dock {
-  background: var(--hzf-surface);
-  border-color: var(--hzf-border-strong);
+  background: linear-gradient(180deg, rgba(34, 40, 56, 0.78), rgba(18, 22, 32, 0.72));
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--hzf-border-strong);
+  border-radius: 9999px;
+  box-shadow: var(--hzf-specular), 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* Universal Liquid Glass Surface Cards */
+.hzf-glass-card {
+  background: linear-gradient(180deg, rgba(32, 38, 52, 0.56), rgba(18, 22, 31, 0.48));
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  border: 1px solid var(--hzf-border);
   border-radius: var(--hzf-radius);
-  backdrop-filter: blur(var(--hzf-glass-blur)) saturate(var(--hzf-glass-sat));
-  -webkit-backdrop-filter: blur(var(--hzf-glass-blur)) saturate(var(--hzf-glass-sat));
-  box-shadow: var(--hzf-shadow-glass);
+  box-shadow: var(--hzf-specular), 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
-/* ── Theme-driven buttons (no laggy blur on every single button!) ── */
-button {
-  font-family: inherit;
+.hzf-glass-pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--hzf-border);
   border-radius: var(--hzf-btn-radius);
-  letter-spacing: -0.01em;
-  transition:
-    transform var(--hzf-btn-dur) var(--hzf-btn-ease),
-    background 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    opacity 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
-  box-shadow: var(--hzf-shadow-btn);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-button:hover:not(:disabled) {
-  filter: brightness(1.06);
+.hzf-glass-pill:active {
+  transform: scale(0.96);
+}
+
+.hzf-glass-pill-active {
+  background: linear-gradient(180deg, var(--hzf-accent-top), var(--hzf-accent-bottom)) !important;
+  border-color: rgba(255, 255, 255, 0.32) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 18px var(--hzf-accent-glow) !important;
+}
+
+/* Global Liquid Glass Buttons */
+button {
+  border-radius: var(--hzf-btn-radius);
+  transition: transform 0.12s ease, opacity 0.14s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 button:active:not(:disabled) {
-  transform: scale(var(--hzf-btn-press-scale));
-  box-shadow: var(--hzf-shadow-btn-active);
+  transform: scale(0.965);
 }
 
-/* Luminous accent highlight only for Apple Glass themes */
-:root[data-hzf-theme="apple-ios-dark"] button[style*="background-color: var(--hzf-accent)"],
-:root[data-hzf-theme="apple-light"] button[style*="background-color: var(--hzf-accent)"] {
-  background-image: linear-gradient(
-    180deg,
-    var(--hzf-accent-top) 0%,
-    var(--hzf-accent) 52%,
-    var(--hzf-accent-bottom) 100%
-  ) !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
-  color: var(--hzf-accent-ink, #ffffff) !important;
-  box-shadow:
-    0 6px 16px var(--hzf-accent-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+/* Global Liquid Glass Sliders */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  outline: none;
 }
 
-/* Crisp flat active buttons for Samsung, Pixel, Nothing */
-:root[data-hzf-theme="samsung-one-ui"] button[style*="background-color: var(--hzf-accent)"],
-:root[data-hzf-theme="pixel-material"] button[style*="background-color: var(--hzf-accent)"],
-:root[data-hzf-theme="nothing-os"] button[style*="background-color: var(--hzf-accent)"] {
-  background-image: none !important;
-  color: var(--hzf-accent-ink, #ffffff) !important;
-  box-shadow: none !important;
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff, #d9e6ff);
+  border: 2px solid var(--hzf-accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(10, 132, 255, 0.22);
+  cursor: pointer;
 }
 
-/* ── Inputs & Textareas ── */
+/* Inputs & Textareas */
 input[type="text"],
+input[type="search"],
 textarea,
 select {
-  background: var(--hzf-surface-alt) !important;
-  border-color: var(--hzf-border-strong) !important;
-  color: var(--hzf-text) !important;
-  border-radius: var(--hzf-radius-sm) !important;
-  font-family: inherit;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hzf-border);
+  border-radius: var(--hzf-radius-sm);
+  color: var(--hzf-text);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 input[type="text"]:focus,
 textarea:focus,
 select:focus {
+  border-color: var(--hzf-accent);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22);
   outline: none;
-  border-color: var(--hzf-accent) !important;
-  box-shadow: 0 0 0 2px var(--hzf-accent-glow);
 }
 
-input[type="range"] {
-  accent-color: var(--hzf-accent);
-  cursor: pointer;
-}
-
-/* ── Subtle Scrollbars ── */
+/* Clean Scrollbars */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -405,22 +169,19 @@ input[type="range"] {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--hzf-border-strong);
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 9999px;
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  header,
-  .hzf-dock {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    background: var(--hzf-surface-solid) !important;
-  }
+/* Dockview desktop integration */
+.hzf-dockview {
+  --dv-background-color: var(--hzf-bg);
+  --dv-group-view-background-color: rgba(14, 17, 25, 0.72);
+  --dv-tabs-and-actions-container-background-color: rgba(20, 24, 34, 0.8);
+  --dv-activegroup-visiblepanel-tab-background-color: rgba(34, 42, 60, 0.9);
+  --dv-separator-border: rgba(255, 255, 255, 0.1);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
+.hzf-layout-locked .dv-tab {
+  cursor: default !important;
 }
