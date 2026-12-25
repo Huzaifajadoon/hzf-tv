@@ -316,8 +316,15 @@ export function PreviewPanel() {
   const transforms = useLayerTransformStore((s) => s.transforms);
   const setTransform = useLayerTransformStore((s) => s.setTransform);
   const resetLayer = useLayerTransformStore((s) => s.resetLayer);
-    const keyframes = useKeyframeStore((s) => s.keyframes);
+  const keyframes = useKeyframeStore((s) => s.keyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
+  const updateShape = useKeyframeStore((s) => s.updateShape);
+  const removeShape = useKeyframeStore((s) => s.removeShape);
+  const updateSubtitleCue = useTimelineStore((s) => s.updateSubtitleCue);
+  const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
+  const [editingTextLayer, setEditingTextLayer] = useState<'text' | 'subtitle' | null>(null);
+  const shapeDragRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; layer: 'text' | 'subtitle' | null }>({ time: 0, layer: null });
 
   const kfScale = (t: 'video' | 'image' | 'text' | 'subtitle') =>
     evaluateKeyframeValue(keyframes, t, 'scale', currentTime, 100) / 100;
@@ -1148,10 +1155,12 @@ export function PreviewPanel() {
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
 
-        const baseGrad = ctx.createLinearGradient(0, 0, W, H);
-        baseGrad.addColorStop(0, '#101218');
-        baseGrad.addColorStop(1, '#1F2430');
-        ctx.fillStyle = baseGrad;
+        const liveKfs = useKeyframeStore.getState().keyframes;
+        const liveShapes = useKeyframeStore.getState().shapes;
+        const evalKf = (target: 'video' | 'image' | 'text' | 'subtitle', prop: 'x' | 'y' | 'scale' | 'rotate' | 'opacity', fb: number) =>
+          evaluateKeyframeValue(liveKfs, target, prop, t, fb);
+
+        ctx.fillStyle = canvasBg || '#000000';
         ctx.fillRect(0, 0, W, H);
 
         if (tempVideo && !videoHidden && tempVideo.videoWidth > 0 && tempVideo.videoHeight > 0) {
@@ -1159,59 +1168,120 @@ export function PreviewPanel() {
           const vScale =
             (tlState.videoFit === 'cover'
               ? Math.max(W / tempVideo.videoWidth, H / tempVideo.videoHeight)
-              : Math.min(W / tempVideo.videoWidth, H / tempVideo.videoHeight)) * vt.scale;
+              : Math.min(W / tempVideo.videoWidth, H / tempVideo.videoHeight)) *
+            vt.scale *
+            (evalKf('video', 'scale', 100) / 100);
           const dw = tempVideo.videoWidth * vScale;
           const dh = tempVideo.videoHeight * vScale;
-          const cx = W * (0.5 + vt.x / 100);
-          const cy = H * (0.5 + vt.y / 100);
+          const cx = W * (0.5 + (vt.x + evalKf('video', 'x', 0)) / 100);
+          const cy = H * (0.5 + (vt.y + evalKf('video', 'y', 0)) / 100);
+          const rot = (evalKf('video', 'rotate', 0) * Math.PI) / 180;
           ctx.save();
-          ctx.globalAlpha = ((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000;
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          ctx.globalAlpha = (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * (evalKf('video', 'opacity', 100) / 100);
           try {
             ctx.globalCompositeOperation = toCanvasBlend(videoTrack?.blendMode ?? 'normal');
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
-          ctx.drawImage(tempVideo, cx - dw / 2, cy - dh / 2, dw, dh);
+          ctx.drawImage(tempVideo, -dw / 2, -dh / 2, dw, dh);
           ctx.restore();
         }
 
         if (tempImg && !imageHidden && tempImg.naturalWidth > 0 && tempImg.naturalHeight > 0) {
           const it = tState.image;
-          const iScale = Math.min(W / tempImg.naturalWidth, H / tempImg.naturalHeight) * it.scale;
+          const iScale =
+            Math.min(W / tempImg.naturalWidth, H / tempImg.naturalHeight) *
+            it.scale *
+            (evalKf('image', 'scale', 100) / 100);
           const dw = tempImg.naturalWidth * iScale;
           const dh = tempImg.naturalHeight * iScale;
-          const cx = W * (0.5 + it.x / 100);
-          const cy = H * (0.5 + it.y / 100);
+          const cx = W * (0.5 + (it.x + evalKf('image', 'x', 0)) / 100);
+          const cy = H * (0.5 + (it.y + evalKf('image', 'y', 0)) / 100);
+          const rot = (evalKf('image', 'rotate', 0) * Math.PI) / 180;
           ctx.save();
-          ctx.globalAlpha = ((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000;
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          ctx.globalAlpha = (((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000) * (evalKf('image', 'opacity', 100) / 100);
           try {
             ctx.globalCompositeOperation = toCanvasBlend(imageTrack?.blendMode ?? 'normal');
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
-          ctx.drawImage(tempImg, cx - dw / 2, cy - dh / 2, dw, dh);
+          ctx.drawImage(tempImg, -dw / 2, -dh / 2, dw, dh);
           ctx.restore();
         }
 
         if (!textHidden) {
           const tt = tState.text;
-          const cx = W * (0.5 + tt.x / 100);
-          const cy = H * (0.5 + tt.y / 100);
-          const fontSize = Math.round(W * (preview.aspectPreset === '9:16' ? 0.088 : 0.072) * tt.scale);
+          const cx = W * (0.5 + (tt.x + evalKf('text', 'x', 0)) / 100);
+          const cy = H * (0.5 + (tt.y + evalKf('text', 'y', 0)) / 100);
+          const rot = (evalKf('text', 'rotate', 0) * Math.PI) / 180;
+          const fontSize = Math.round(
+            W * (preview.aspectPreset === '9:16' ? 0.088 : 0.072) * tt.scale * (evalKf('text', 'scale', 100) / 100)
+          );
+          const isLightBg = canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff';
           ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
           ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#FFFFFF';
-          ctx.shadowColor = 'rgba(0,0,0,0.45)';
-          ctx.shadowBlur = 18;
-          ctx.globalAlpha = (preview.opacity / 100) * (preview.fill / 100);
+          ctx.fillStyle = isLightBg ? '#0A0A0D' : '#FFFFFF';
+          ctx.shadowColor = isLightBg ? 'transparent' : 'rgba(0,0,0,0.45)';
+          ctx.shadowBlur = isLightBg ? 0 : 18;
+          ctx.globalAlpha = (preview.opacity / 100) * (preview.fill / 100) * (evalKf('text', 'opacity', 100) / 100);
           try {
             ctx.globalCompositeOperation = toCanvasBlend(preview.blendMode);
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
-          ctx.fillText(preview.sampleText || 'TITLE TEXT', cx, cy);
+          ctx.fillText(preview.sampleText || 'TITLE TEXT', 0, 0);
+          ctx.restore();
+        }
+
+        // Render shapes onto export canvas
+        const stageScale = W / 360;
+        for (const sh of liveShapes) {
+          const s = Math.max(16, sh.size) * stageScale;
+          const sx = W * (0.5 + sh.x / 100);
+          const sy = H * (0.5 + sh.y / 100);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, sh.opacity / 100));
+          ctx.fillStyle = sh.color;
+          ctx.strokeStyle = sh.color;
+          if (sh.kind === 'line') {
+            drawRoundedRect(ctx, sx - (s * 1.4) / 2, sy - 2 * stageScale, s * 1.4, 4 * stageScale, 999);
+            ctx.fill();
+          } else if (sh.kind === 'arrow') {
+            ctx.lineWidth = Math.max(3, 6 * stageScale);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            const halfW = (s * 1.3) / 2;
+            const head = s * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(sx - halfW, sy);
+            ctx.lineTo(sx + halfW - head * 0.4, sy);
+            ctx.moveTo(sx + halfW - head, sy - head * 0.75);
+            ctx.lineTo(sx + halfW, sy);
+            ctx.lineTo(sx + halfW - head, sy + head * 0.75);
+            ctx.stroke();
+          } else if (sh.kind === 'circle') {
+            ctx.beginPath();
+            ctx.arc(sx, sy, s / 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (sh.kind === 'pill') {
+            const pw = s * 1.4;
+            const ph = s * 0.5;
+            drawRoundedRect(ctx, sx - pw / 2, sy - ph / 2, pw, ph, ph / 2);
+            ctx.fill();
+          } else {
+            const rw = s * 1.2;
+            const rh = s * 0.72;
+            drawRoundedRect(ctx, sx - rw / 2, sy - rh / 2, rw, rh, sh.kind === 'rounded' ? 14 * stageScale : 2 * stageScale);
+            ctx.fill();
+          }
           ctx.restore();
         }
 
@@ -1222,10 +1292,19 @@ export function PreviewPanel() {
               : preview.subtitleText;
           if (subText) {
             const st = tState.subtitle;
-            const cx = W * (0.5 + st.x / 100);
-            const cy = H * (0.5 + st.y / 100);
-            const fontSize = Math.max(16, Math.round(W * (preview.aspectPreset === '9:16' ? 0.036 : 0.028) * st.scale));
+            const cx = W * (0.5 + (st.x + evalKf('subtitle', 'x', 0)) / 100);
+            const cy = H * (0.5 + (st.y + evalKf('subtitle', 'y', 0)) / 100);
+            const rot = (evalKf('subtitle', 'rotate', 0) * Math.PI) / 180;
+            const fontSize = Math.max(
+              16,
+              Math.round(
+                W * (preview.aspectPreset === '9:16' ? 0.036 : 0.028) * st.scale * (evalKf('subtitle', 'scale', 100) / 100)
+              )
+            );
             ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rot);
+            ctx.globalAlpha = (((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000) * (evalKf('subtitle', 'opacity', 100) / 100);
             ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1236,7 +1315,7 @@ export function PreviewPanel() {
             const padY = fontSize * 0.55;
             const boxW = Math.min(W * 0.9, maxLineW + padX * 2);
             const boxH = lines.length * lineH + padY * 2;
-            drawRoundedRect(ctx, cx - boxW / 2, cy - boxH / 2, boxW, boxH, Math.round(fontSize * 0.65));
+            drawRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, Math.round(fontSize * 0.65));
             ctx.fillStyle = `rgba(12, 14, 20, ${preview.glassOpacity})`;
             ctx.fill();
             ctx.lineWidth = 2;
@@ -1244,8 +1323,8 @@ export function PreviewPanel() {
             ctx.stroke();
             ctx.fillStyle = '#FFFFFF';
             lines.forEach((line, idx) => {
-              const y = cy - ((lines.length - 1) * lineH) / 2 + idx * lineH;
-              ctx.fillText(line, cx, y);
+              const y = -((lines.length - 1) * lineH) / 2 + idx * lineH;
+              ctx.fillText(line, 0, y);
             });
             ctx.restore();
           }
@@ -1700,33 +1779,65 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
           {shapes.map((sh) => {
             const s = Math.max(16, sh.size);
+            const isSel = selectedShapeId === sh.id;
             const base: React.CSSProperties = {
               position: 'absolute',
               left: `${50 + sh.x}%`,
               top: `${50 + sh.y}%`,
               transform: 'translate(-50%, -50%)',
               opacity: sh.opacity / 100,
-              pointerEvents: 'none',
-              zIndex: 25,
+              pointerEvents: 'auto',
+              touchAction: 'none',
+              cursor: 'move',
+              zIndex: isSel ? 49 : 48,
+              outline: isSel ? '2px solid var(--hzf-accent)' : 'none',
+              outlineOffset: '3px',
             };
+            const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+              e.stopPropagation();
+              setSelectedShapeId(sh.id);
+              e.currentTarget.setPointerCapture(e.pointerId);
+              shapeDragRef.current = { id: sh.id, startX: e.clientX, startY: e.clientY, origX: sh.x, origY: sh.y };
+            };
+            const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+              const d = shapeDragRef.current;
+              if (!d || d.id !== sh.id || !stageRef.current) return;
+              e.stopPropagation();
+              const rect = stageRef.current.getBoundingClientRect();
+              const dx = ((e.clientX - d.startX) / Math.max(1, rect.width)) * 100;
+              const dy = ((e.clientY - d.startY) / Math.max(1, rect.height)) * 100;
+              updateShape(sh.id, {
+                x: Math.round(Math.max(-50, Math.min(50, d.origX + dx)) * 10) / 10,
+                y: Math.round(Math.max(-50, Math.min(50, d.origY + dy)) * 10) / 10,
+              });
+            };
+            const onPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+              if (shapeDragRef.current?.id === sh.id) {
+                e.stopPropagation();
+                shapeDragRef.current = null;
+              }
+            };
+            const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
             if (sh.kind === 'line') {
-              return <div key={sh.id} style={{ ...base, width: `${s * 1.4}px`, height: '4px', borderRadius: '999px', backgroundColor: sh.color }} />;
+              return <div key={sh.id} {...handlers} style={{ ...base, width: `${s * 1.4}px`, height: '14px', display: 'flex', alignItems: 'center' }}><div style={{ width: '100%', height: '4px', borderRadius: '999px', backgroundColor: sh.color }} /></div>;
             }
             if (sh.kind === 'arrow') {
               return (
-                <svg key={sh.id} width={s * 1.3} height={s * 0.6} viewBox="0 0 130 60" style={base}>
-                  <line x1="6" y1="30" x2="108" y2="30" stroke={sh.color} strokeWidth="8" strokeLinecap="round" />
-                  <polyline points="86,10 116,30 86,50" fill="none" stroke={sh.color} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <div key={sh.id} {...handlers} style={{ ...base, width: `${s * 1.3}px`, height: `${s * 0.6}px` }}>
+                  <svg width="100%" height="100%" viewBox="0 0 130 60" className="pointer-events-none">
+                    <line x1="6" y1="30" x2="108" y2="30" stroke={sh.color} strokeWidth="8" strokeLinecap="round" />
+                    <polyline points="86,10 116,30 86,50" fill="none" stroke={sh.color} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
               );
             }
             if (sh.kind === 'circle') {
-              return <div key={sh.id} style={{ ...base, width: `${s}px`, height: `${s}px`, borderRadius: '9999px', backgroundColor: sh.color }} />;
+              return <div key={sh.id} {...handlers} style={{ ...base, width: `${s}px`, height: `${s}px`, borderRadius: '9999px', backgroundColor: sh.color }} />;
             }
             if (sh.kind === 'pill') {
-              return <div key={sh.id} style={{ ...base, width: `${s * 1.4}px`, height: `${s * 0.5}px`, borderRadius: '9999px', backgroundColor: sh.color }} />;
+              return <div key={sh.id} {...handlers} style={{ ...base, width: `${s * 1.4}px`, height: `${s * 0.5}px`, borderRadius: '9999px', backgroundColor: sh.color }} />;
             }
-            return <div key={sh.id} style={{ ...base, width: `${s * 1.2}px`, height: `${s * 0.72}px`, borderRadius: sh.kind === 'rounded' ? '14px' : '2px', backgroundColor: sh.color }} />;
+            return <div key={sh.id} {...handlers} style={{ ...base, width: `${s * 1.2}px`, height: `${s * 0.72}px`, borderRadius: sh.kind === 'rounded' ? '14px' : '2px', backgroundColor: sh.color }} />;
           })}
             {activeAudio && (
             <div
@@ -1751,6 +1862,18 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
           <div
             ref={touchPadRef}
+            onClick={() => {
+              if (selectedShapeId) setSelectedShapeId(null);
+              const now = Date.now();
+              if (selectedLayer === 'text' || selectedLayer === 'subtitle') {
+                if (lastTapRef.current.layer === selectedLayer && now - lastTapRef.current.time < 340) {
+                  setEditingTextLayer(selectedLayer);
+                  lastTapRef.current = { time: 0, layer: null };
+                  return;
+                }
+                lastTapRef.current = { time: now, layer: selectedLayer };
+              }
+            }}
             className="absolute inset-0 z-[45] cursor-move"
             style={{
               touchAction: 'none',
@@ -1759,6 +1882,115 @@ if ((exportAbortRef.current as string) === 'cancel') {
               WebkitTouchCallout: 'none',
             }}
           />
+
+          {selectedShapeId && (() => {
+            const sh = shapes.find((item) => item.id === selectedShapeId);
+            if (!sh) return null;
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute bottom-2 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/25 bg-black/85 px-2 py-1 text-[10px] text-white shadow-lg backdrop-blur-md"
+              >
+                <span className="px-1 font-semibold uppercase">{sh.kind}</span>
+                <button
+                  type="button"
+                  onClick={() => updateShape(sh.id, { size: Math.max(24, sh.size - 16) })}
+                  className="rounded-full bg-white/15 p-1 hover:bg-white/25"
+                  title="Smaller"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateShape(sh.id, { size: Math.min(260, sh.size + 16) })}
+                  className="rounded-full bg-white/15 p-1 hover:bg-white/25"
+                  title="Larger"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeShape(sh.id);
+                    setSelectedShapeId(null);
+                  }}
+                  className="rounded-full bg-red-500/80 p-1 text-white hover:bg-red-500"
+                  title="Delete shape"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedShapeId(null)}
+                  className="rounded-full bg-white/15 p-1 hover:bg-white/25"
+                  title="Done"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            );
+          })()}
+
+          {editingTextLayer && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-x-2 bottom-2 z-[65] flex items-center gap-1.5 rounded-xl border p-1.5 shadow-xl backdrop-blur-md"
+              style={{
+                borderColor: 'var(--hzf-accent)',
+                backgroundColor: 'rgba(12, 14, 20, 0.92)',
+              }}
+            >
+              <input
+                type="text"
+                autoFocus
+                value={
+                  editingTextLayer === 'text'
+                    ? preview.sampleText
+                    : activeCue
+                      ? activeCue.text
+                      : preview.subtitleText
+                }
+                placeholder={editingTextLayer === 'text' ? 'Type title...' : 'Type subtitle...'}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (editingTextLayer === 'text') {
+                    updateLayerPreview({ sampleText: val }, 'Edited title text');
+                  } else if (activeCue) {
+                    updateSubtitleCue(activeCue.id, { text: val });
+                  } else {
+                    updateLayerPreview({ subtitleText: val }, 'Edited subtitle');
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') setEditingTextLayer(null);
+                }}
+                className="min-w-0 flex-1 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs text-white outline-none focus:border-white"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (editingTextLayer === 'text') {
+                    updateLayerPreview({ sampleText: '' }, 'Cleared title text');
+                  } else if (activeCue) {
+                    updateSubtitleCue(activeCue.id, { text: '' });
+                  } else {
+                    updateLayerPreview({ subtitleText: '' }, 'Cleared subtitle');
+                  }
+                }}
+                className="rounded-lg bg-white/15 px-2 py-1.5 text-[10px] font-semibold text-white"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingTextLayer(null)}
+                className="rounded-lg px-2.5 py-1.5 text-[10px] font-bold"
+                style={{ backgroundColor: 'var(--hzf-accent)', color: 'var(--hzf-accent-ink, #FFFFFF)' }}
+              >
+                Done
+              </button>
+            </div>
+          )}
 
           {snapX && (
             <div
