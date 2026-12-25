@@ -114,7 +114,7 @@ export const useUiStore = create<UiState>()(
         }
         const obj = raw as Partial<WorkspacePresetExport>;
         if (obj.app !== 'hzf-tv' || !obj.theme) {
-          return { ok: false, message: 'Not a valid HZF.TV workspace preset file.' };
+        return { ok: false, message: 'Not a valid Jadoon Agency workspace preset file.' };
         }
         set((s) => ({
           theme: { ...DEFAULT_THEME, ...obj.theme },
