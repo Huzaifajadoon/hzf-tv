@@ -226,14 +226,57 @@ interface TimelineState {
   resetTimelineDemo: () => void;
 }
 
-function makeSnapshot(label: string, tracks: TrackItem[], layerPreview: LayerPreviewState): HistorySnapshot {
+interface FullHistorySnapshot extends HistorySnapshot {
+  full: {
+    videoFit: 'contain' | 'cover';
+    cropMask: { video: CropMaskState; image: CropMaskState };
+    subtitleCues: SubtitleCue[];
+    timedSubsEnabled: boolean;
+    segments: ClipSegment[];
+    selectedSegmentId: string | null;
+  };
+}
+
+function makeSnapshot(
+  label: string,
+  state: Pick<
+    TimelineState,
+    | 'tracks'
+    | 'layerPreview'
+    | 'videoFit'
+    | 'cropMask'
+    | 'subtitleCues'
+    | 'timedSubsEnabled'
+    | 'segments'
+    | 'selectedSegmentId'
+  >
+): FullHistorySnapshot {
   return {
     label,
     timestamp: Date.now(),
     data: {
-      tracks: tracks.map((t) => ({ ...t })),
-      layerPreview: { ...layerPreview },
+      tracks: state.tracks.map((t) => ({ ...t })),
+      layerPreview: { ...state.layerPreview },
     },
+    full: {
+      videoFit: state.videoFit,
+      cropMask: {
+        video: { ...state.cropMask.video },
+        image: { ...state.cropMask.image },
+      },
+      subtitleCues: state.subtitleCues.map((c) => ({ ...c })),
+      timedSubsEnabled: state.timedSubsEnabled,
+      segments: state.segments.map((s) => ({ ...s })),
+      selectedSegmentId: state.selectedSegmentId,
+    },
+  };
+}
+
+function pushHistory(state: TimelineState, label: string) {
+  const snapshot = makeSnapshot(label, state);
+  return {
+    past: [...state.past.slice(-(MAX_HISTORY - 1)), snapshot],
+    future: [] as HistorySnapshot[],
   };
 }
 
@@ -248,12 +291,13 @@ export const useTimelineStore = create<TimelineState>()(
       selectedTrackId: 'trk-video',
       layerPreview: initialLayerPreview,
       videoFit: 'contain',
-            updateCropMask: (layer, patch) =>
+      updateCropMask: (layer, patch) =>
         set((s) => ({
           cropMask: {
             ...s.cropMask,
             [layer]: { ...s.cropMask[layer], ...patch },
           },
+          ...pushHistory(s, `Updated crop on ${layer}`),
         })),
 
       resetCropMask: (layer) =>
@@ -262,6 +306,7 @@ export const useTimelineStore = create<TimelineState>()(
             ...s.cropMask,
             [layer]: { ...DEFAULT_CROP_MASK },
           },
+          ...pushHistory(s, `Reset crop on ${layer}`),
         })),
       
       cropMask: { video: { ...DEFAULT_CROP_MASK }, image: { ...DEFAULT_CROP_MASK } },
@@ -274,13 +319,13 @@ export const useTimelineStore = create<TimelineState>()(
 
       selectTrack: (id) => set({ selectedTrackId: id }),
 
-      setVideoFit: (videoFit) => set({ videoFit }),
+      setVideoFit: (videoFit) => set((s) => ({ videoFit, ...pushHistory(s, `Set video fit to ${videoFit}`) })),
 
       toggleTrackFlag: (id, flag) => {
         const state = get();
         const target = state.tracks.find((t) => t.id === id);
         if (!target) return;
-        const snapshot = makeSnapshot(`Toggled ${flag} on ${target.name}`, state.tracks, state.layerPreview);
+        const snapshot = makeSnapshot(`Toggled ${flag} on ${target.name}`, state);
         set({
           tracks: state.tracks.map((t) => (t.id === id ? { ...t, [flag]: !t[flag] } : t)),
           past: [...state.past.slice(-(MAX_HISTORY - 1)), snapshot],
@@ -292,7 +337,7 @@ export const useTimelineStore = create<TimelineState>()(
         const state = get();
         const target = state.tracks.find((t) => t.id === id);
         if (!target || target.locked) return;
-        const snapshot = makeSnapshot(`Updated blend on ${target.name}`, state.tracks, state.layerPreview);
+        const snapshot = makeSnapshot(`Updated blend on ${target.name}`, state);
         set({
           tracks: state.tracks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
           past: [...state.past.slice(-(MAX_HISTORY - 1)), snapshot],
@@ -302,7 +347,7 @@ export const useTimelineStore = create<TimelineState>()(
 
       updateLayerPreview: (patch, label = 'Updated preview layer') => {
         const state = get();
-        const snapshot = makeSnapshot(label, state.tracks, state.layerPreview);
+        const snapshot = makeSnapshot(label, state);
         set({
           layerPreview: { ...state.layerPreview, ...patch },
           past: [...state.past.slice(-(MAX_HISTORY - 1)), snapshot],
@@ -323,7 +368,7 @@ export const useTimelineStore = create<TimelineState>()(
               text,
             },
           ].sort((a, b) => a.start - b.start);
-          return { subtitleCues: next, timedSubsEnabled: true };
+          return { subtitleCues: next, timedSubsEnabled: true, ...pushHistory(s, 'Added subtitle cue') };
         }),
 
       updateSubtitleCue: (id, patch) =>
@@ -337,14 +382,15 @@ export const useTimelineStore = create<TimelineState>()(
               return { ...c, ...patch, start, end };
             })
             .sort((a, b) => a.start - b.start),
+          ...pushHistory(s, 'Edited subtitle cue'),
         })),
 
       removeSubtitleCue: (id) =>
-        set((s) => ({ subtitleCues: s.subtitleCues.filter((c) => c.id !== id) })),
+        set((s) => ({ subtitleCues: s.subtitleCues.filter((c) => c.id !== id), ...pushHistory(s, 'Deleted subtitle cue') })),
 
-      clearSubtitleCues: () => set({ subtitleCues: [] }),
+      clearSubtitleCues: () => set((s) => ({ subtitleCues: [], ...pushHistory(s, 'Cleared subtitles') })),
 
-      setTimedSubsEnabled: (timedSubsEnabled) => set({ timedSubsEnabled }),
+      setTimedSubsEnabled: (timedSubsEnabled) => set((s) => ({ timedSubsEnabled, ...pushHistory(s, 'Toggled timed subtitles') })),
 
       selectSegment: (selectedSegmentId) => set({ selectedSegmentId }),
 
@@ -356,7 +402,7 @@ export const useTimelineStore = create<TimelineState>()(
         const cut = round2(time);
         const left: ClipSegment = { id: `seg-${Date.now()}-a`, start: round2(target.start), end: cut, deleted: target.deleted };
         const right: ClipSegment = { id: `seg-${Date.now()}-b`, start: cut, end: round2(target.end), deleted: target.deleted };
-        set({ segments: [...base.slice(0, idx), left, right, ...base.slice(idx + 1)], selectedSegmentId: right.id });
+        set({ segments: [...base.slice(0, idx), left, right, ...base.slice(idx + 1)], selectedSegmentId: right.id, ...pushHistory(get(), 'Split clip') });
         return true;
       },
 
@@ -372,7 +418,7 @@ export const useTimelineStore = create<TimelineState>()(
           } else next.push(s);
         }
         if (next.every((s) => s.deleted)) return false;
-        set({ segments: next, selectedSegmentId: null });
+        set({ segments: next, selectedSegmentId: null, ...pushHistory(get(), 'Trimmed clip') });
         return true;
       },
 
@@ -388,7 +434,7 @@ export const useTimelineStore = create<TimelineState>()(
           } else next.push(s);
         }
         if (next.every((s) => s.deleted)) return false;
-        set({ segments: next, selectedSegmentId: null });
+        set({ segments: next, selectedSegmentId: null, ...pushHistory(get(), 'Trimmed clip') });
         return true;
       },
 
@@ -396,20 +442,21 @@ export const useTimelineStore = create<TimelineState>()(
         const base = getEffectiveSegments(totalDuration, get().segments);
         const next = base.map((s) => (s.id === id ? { ...s, deleted: !s.deleted } : s));
         if (next.every((s) => s.deleted)) return false;
-        set({ segments: next });
+        set({ segments: next, ...pushHistory(get(), 'Toggled cut segment') });
         return true;
       },
 
-      resetCuts: () => set({ segments: [], selectedSegmentId: null }),
+      resetCuts: () => set((s) => ({ segments: [], selectedSegmentId: null, ...pushHistory(s, 'Reset cuts') })),
 
       undo: () => {
         const state = get();
         if (state.past.length === 0) return;
-        const prev = state.past[state.past.length - 1];
-        const current = makeSnapshot(prev.label, state.tracks, state.layerPreview);
+        const prev = state.past[state.past.length - 1] as FullHistorySnapshot;
+        const current = makeSnapshot(prev.label, state);
         set({
           tracks: prev.data.tracks,
           layerPreview: prev.data.layerPreview,
+          ...(prev.full ?? {}),
           past: state.past.slice(0, -1),
           future: [current, ...state.future.slice(0, MAX_HISTORY - 1)],
         });
@@ -418,11 +465,12 @@ export const useTimelineStore = create<TimelineState>()(
       redo: () => {
         const state = get();
         if (state.future.length === 0) return;
-        const next = state.future[0];
-        const current = makeSnapshot(next.label, state.tracks, state.layerPreview);
+        const next = state.future[0] as FullHistorySnapshot;
+        const current = makeSnapshot(next.label, state);
         set({
           tracks: next.data.tracks,
           layerPreview: next.data.layerPreview,
+          ...(next.full ?? {}),
           past: [...state.past.slice(-(MAX_HISTORY - 1)), current],
           future: state.future.slice(1),
         });
