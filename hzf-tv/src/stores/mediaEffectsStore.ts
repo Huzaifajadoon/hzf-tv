@@ -3,21 +3,21 @@ import { persist } from 'zustand/middleware';
 
 export interface ColorGradeState {
   presetId: string;
-  exposure: number;
-  contrast: number;
-  saturation: number;
-  temperature: number;
-  vignette: number;
+  exposure: number;    // 50..150 (100 default)
+  contrast: number;    // 50..160 (100 default)
+  saturation: number;  // 0..200 (100 default)
+  temperature: number; // -50..50 (0 default)
+  vignette: number;    // 0..80 (0 default)
 }
 
 export interface AudioMixState {
   presetId: string;
-  volume: number;
-  bass: number;
-  treble: number;
-  clarity: number;
-  fadeInSec: number;
-  fadeOutSec: number;
+  volume: number;      // 0..150 (100 default)
+  bass: number;        // -12..12 (0 default)
+  treble: number;      // -12..12 (0 default)
+  clarity: number;     // 0..100 (0 default)
+  fadeInSec: number;   // 0..5 (0 default)
+  fadeOutSec: number;  // 0..5 (0 default)
 }
 
 export const DEFAULT_COLOR: ColorGradeState = {
@@ -39,6 +39,7 @@ export const DEFAULT_AUDIO: AudioMixState = {
   fadeOutSec: 0,
 };
 
+// Clean, subtle, film-grade presets (scoped ONLY to video/photo media layers, never text/subtitles/shapes)
 export const COLOR_PRESETS: { id: string; label: string; swatch: string; grade: Omit<ColorGradeState, 'presetId'> }[] = [
   { id: 'natural', label: 'Natural', swatch: 'linear-gradient(135deg,#6b7280,#9ca3af)', exposure: 100, contrast: 100, saturation: 100, temperature: 0, vignette: 0 },
   { id: 'cinema', label: 'Cinema', swatch: 'linear-gradient(135deg,#164e63,#d97706)', exposure: 98, contrast: 108, saturation: 104, temperature: -4, vignette: 12 },
@@ -63,6 +64,7 @@ export function buildColorCssFilter(c: ColorGradeState): string {
   const b = Math.max(0.5, c.exposure / 100).toFixed(2);
   const ct = Math.max(0.5, c.contrast / 100).toFixed(2);
   const s = Math.max(0, c.saturation / 100).toFixed(2);
+  // Subtle warmth/cool shift without ruining skin tones
   const sepia = c.temperature > 0 ? Math.min(0.28, (c.temperature / 100) * 0.6).toFixed(2) : '0';
   const hue = c.temperature < 0 ? `${Math.round(c.temperature * 0.3)}deg` : '0deg';
   if (b === '1.00' && ct === '1.00' && s === '1.00' && sepia === '0' && hue === '0deg') {
