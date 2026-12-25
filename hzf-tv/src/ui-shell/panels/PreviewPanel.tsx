@@ -384,6 +384,17 @@ export function PreviewPanel() {
   const [snapX, setSnapX] = useState(false);
   const [snapY, setSnapY] = useState(false);
   const [videoError, setVideoError] = useState(false);
+    const [canvasBg, setCanvasBg] = useState<string>(() => {
+    try {
+      return localStorage.getItem('hzf-tv-canvas-bg') || '#000000';
+    } catch {
+      return '#000000';
+    }
+  });
+  const pickBg = (bg: string) => {
+    setCanvasBg(bg);
+    try { localStorage.setItem('hzf-tv-canvas-bg', bg); } catch {}
+  };
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [exportState, setExportState] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
@@ -1520,8 +1531,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
             WebkitUserSelect: 'none',
             WebkitTouchCallout: 'none',
             borderColor: 'var(--hzf-border)',
-            background:
-              'radial-gradient(circle at 25% 25%, #2B4B80 0%, transparent 48%), radial-gradient(circle at 75% 70%, #8E3A47 0%, transparent 50%), linear-gradient(135deg, #101218 0%, #1F2430 100%)',
+            background: canvasBg,
           }}
         >
           {activeVideo?.objectUrl && (
