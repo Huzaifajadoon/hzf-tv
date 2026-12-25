@@ -1745,16 +1745,14 @@ if ((exportAbortRef.current as string) === 'cancel') {
               }}
             >
               <div
-                className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide shadow-md"
+                className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-black/75 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white shadow-md backdrop-blur-md"
                 style={{
-                  top: badgeInside ? 4 : -20,
-                  backgroundColor: 'var(--hzf-accent)',
-                  color: '#0A0A0C',
+                  top: badgeInside ? 4 : -22,
                 }}
               >
                 {currentLocked && <Lock className="h-2.5 w-2.5" />}
                 <span>{LAYER_LABELS[selectedLayer]}</span>
-                <span>•</span>
+                <span className="opacity-50">•</span>
                 <span className="tabular-nums">
                   {currentLocked ? 'LOCKED' : `${Math.round(currentTransform.scale * 100)}%`}
                 </span>
@@ -1762,10 +1760,10 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
               {!currentLocked && (
                 <>
-                  <span className="absolute -top-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
-                  <span className="absolute -top-1.5 -right-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
-                  <span className="absolute -bottom-1.5 -left-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
-                  <span className="absolute -right-1.5 -bottom-1.5 h-3.5 w-3.5 rounded-full border-2 border-black shadow" style={{ backgroundColor: 'var(--hzf-accent)' }} />
+                  <span className="absolute -top-1.5 -left-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
+                  <span className="absolute -top-1.5 -right-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
+                  <span className="absolute -bottom-1.5 -left-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
+                  <span className="absolute -right-1.5 -bottom-1.5 h-3 w-3 rounded-full border border-black/30 bg-white shadow-md" />
                 </>
               )}
             </div>
