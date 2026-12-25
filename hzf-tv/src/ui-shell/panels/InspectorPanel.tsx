@@ -698,3 +698,402 @@ export function InspectorPanel() {
               target={kt}
               prop="rotate"
               label="Rotate"
+              value={rot}
+              min={-180}
+              max={180}
+              unit="°"
+              defaultValue={0}
+              disabled={isLocked}
+              onBaseChange={(val) => setTransform(kt, { rotate: val })}
+            />
+            <KeyframeControl
+              target={kt}
+              prop="x"
+              label="Move X"
+              value={px}
+              min={-75}
+              max={75}
+              unit="%"
+              defaultValue={0}
+              disabled={isLocked}
+              onBaseChange={(val) => setTransform(kt, { x: val })}
+            />
+            <KeyframeControl
+              target={kt}
+              prop="y"
+              label="Move Y"
+              value={py}
+              min={-75}
+              max={75}
+              unit="%"
+              defaultValue={kt === 'subtitle' ? 34 : 0}
+              disabled={isLocked}
+              onBaseChange={(val) => setTransform(kt, { y: val })}
+            />
+          </div>
+        </AccordionSection>
+      );
+    }
+
+    if (key === 'crop' && canCrop) {
+      const cm = cropMask[selected];
+      const kt = selected as 'video' | 'image';
+      return (
+        <AccordionSection
+          key="crop"
+          title="Crop & Mask"
+          Icon={Crop}
+          open={openSec.crop}
+          onToggle={() => toggleSec('crop')}
+          onMoveUp={upFn}
+          onMoveDown={downFn}
+          onReset={() => resetCropMask(selected)}
+        >
+          <div className="flex flex-col gap-2">
+            {selected === 'video' && (
+              <div className="grid grid-cols-2 gap-1.5">
+                <button type="button" onClick={() => setVideoFit('contain')} className={`cursor-pointer py-1.5 text-[10px] font-semibold ${videoFit === 'contain' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>Fit (Full)</button>
+                <button type="button" onClick={() => setVideoFit('cover')} className={`cursor-pointer py-1.5 text-[10px] font-semibold ${videoFit === 'cover' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>Fill Screen</button>
+              </div>
+            )}
+            {(['cropTop', 'cropBottom', 'cropLeft', 'cropRight'] as const).map((k) => {
+              const hasKf = keyframes.some((item) => item.target === kt && item.prop === k);
+              const val = hasKf ? evaluateKeyframeValue(keyframes, kt, k, currentTime, cm[k]) : cm[k];
+              return (
+                <KeyframeControl
+                  key={k}
+                  target={kt}
+                  prop={k}
+                  label={k.replace('crop', 'Crop ')}
+                  value={val}
+                  min={0}
+                  max={45}
+                  unit="%"
+                  defaultValue={0}
+                  disabled={isLocked}
+                  onBaseChange={(v) => updateCropMask(selected, { [k]: v })}
+                />
+              );
+            })}
+            <div className="grid grid-cols-5 gap-1 pt-0.5">
+              {MASK_OPTIONS.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => updateCropMask(selected, { maskShape: m.value })}
+                  className={`cursor-pointer py-1 text-[9px] font-semibold ${cm.maskShape === m.value ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </AccordionSection>
+      );
+    }
+
+    if (key === 'blend' && canTransform) {
+      const kt = selected as VisualLayerKey;
+      const hasOpKf = keyframes.some((item) => item.target === kt && item.prop === 'opacity');
+      const opVal = hasOpKf
+        ? evaluateKeyframeValue(keyframes, kt, 'opacity', currentTime, currentOpacity)
+        : currentOpacity;
+      return (
+        <AccordionSection
+          key="blend"
+          title="Opacity & Blend"
+          Icon={Layers}
+          open={openSec.blend}
+          onToggle={() => toggleSec('blend')}
+          onMoveUp={upFn}
+          onMoveDown={downFn}
+          onReset={() => { applyOpacity(100); applyFill(100); applyBlend('normal'); }}
+        >
+          <div className="flex flex-col gap-2.5">
+            <KeyframeControl
+              target={kt}
+              prop="opacity"
+              label="Opacity"
+              value={opVal}
+              min={0}
+              max={100}
+              unit="%"
+              defaultValue={100}
+              disabled={isLocked}
+              onBaseChange={(v) => applyOpacity(v)}
+            />
+            <label className="flex flex-col gap-1 px-1 text-[10px]">
+              <div className="flex justify-between">
+                <span style={{ color: 'var(--hzf-text-muted)' }}>Fill</span>
+                <span className="font-semibold tabular-nums">{currentFill}%</span>
+              </div>
+              <input type="range" min={0} max={100} value={currentFill} onChange={(e) => applyFill(Number(e.target.value))} className="w-full" />
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {BLEND_OPTIONS.map((b) => (
+                <button
+                  key={b.value}
+                  type="button"
+                  onClick={() => applyBlend(b.value)}
+                  className={`cursor-pointer py-1.5 text-[10px] font-semibold ${currentBlend === b.value ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </AccordionSection>
+      );
+    }
+
+    if (key === 'color' && canCrop) {
+      return (
+        <AccordionSection
+          key="color"
+          title="Color Grading (Media Only)"
+          Icon={Sparkles}
+          open={openSec.color}
+          onToggle={() => toggleSec('color')}
+          onMoveUp={upFn}
+          onMoveDown={downFn}
+          onReset={resetColor}
+        >
+          <div className="flex flex-col gap-2.5">
+            <div className="grid grid-cols-4 gap-1.5">
+              {COLOR_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyColorPreset(p.id)}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 text-[9px] font-semibold ${colorGrade.presetId === p.id ? 'border-[#0A84FF] bg-[#0A84FF]/15' : 'border-white/10 bg-white/5'}`}
+                >
+                  <span className="h-5 w-full rounded-md" style={{ background: p.swatch }} />
+                  <span className="w-full truncate">{p.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Exposure</span><span className="font-semibold tabular-nums">{colorGrade.exposure}%</span></div>
+                <input type="range" min={50} max={150} value={colorGrade.exposure} onChange={(e) => setColor({ exposure: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Contrast</span><span className="font-semibold tabular-nums">{colorGrade.contrast}%</span></div>
+                <input type="range" min={50} max={160} value={colorGrade.contrast} onChange={(e) => setColor({ contrast: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Saturation</span><span className="font-semibold tabular-nums">{colorGrade.saturation}%</span></div>
+                <input type="range" min={0} max={200} value={colorGrade.saturation} onChange={(e) => setColor({ saturation: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Warm / Cool</span><span className="font-semibold tabular-nums">{colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span></div>
+                <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
+              </label>
+            </div>
+            <label className="flex flex-col gap-1 text-[10px]">
+              <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Vignette (below text)</span><span className="font-semibold tabular-nums">{colorGrade.vignette}%</span></div>
+              <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
+            </label>
+          </div>
+        </AccordionSection>
+      );
+    }
+
+    if (key === 'text' && (selected === 'text' || selected === 'subtitle')) {
+      const activeColor = selected === 'text' ? textColor : subColor;
+      const setColorFn = selected === 'text' ? setTextColor : setSubColor;
+      const activeCustom = selected === 'text' ? textLayers.find((tl) => tl.id === activeTextLayerId) : undefined;
+      return (
+        <AccordionSection
+          key="text"
+          title={selected === 'text' ? 'Title & Text Layers' : 'Subtitle Box & Color'}
+          Icon={Type}
+          open={openSec.text}
+          onToggle={() => toggleSec('text')}
+          onMoveUp={upFn}
+          onMoveDown={downFn}
+          onReset={() => setColorFn('#FFFFFF')}
+        >
+          <div className="flex flex-col gap-2.5">
+            {selected === 'text' ? (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={activeCustom ? activeCustom.text : preview.sampleText}
+                    onChange={(e) => {
+                      if (activeCustom) updateTextLayer(activeCustom.id, { text: e.target.value });
+                      else updateLayerPreview({ sampleText: e.target.value }, 'Edited title text');
+                    }}
+                    placeholder="Type your text..."
+                    className="min-w-0 flex-1 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addTextLayer('New Text')}
+                    className="hzf-glass-pill-active inline-flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-2 text-[10px] font-bold"
+                    title="Add a new text layer"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Text
+                  </button>
+                </div>
+
+                {activeCustom && (
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2 text-[10px]">
+                    <label className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Size {activeCustom.sizePct}%</span>
+                      <input type="range" min={50} max={250} value={activeCustom.sizePct} onChange={(e) => updateTextLayer(activeCustom.id, { sizePct: Number(e.target.value) })} />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Opacity {activeCustom.opacity}%</span>
+                      <input type="range" min={0} max={100} value={activeCustom.opacity} onChange={(e) => updateTextLayer(activeCustom.id, { opacity: Number(e.target.value) })} />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Pos X {activeCustom.x}%</span>
+                      <input type="range" min={-50} max={50} value={activeCustom.x} onChange={(e) => updateTextLayer(activeCustom.id, { x: Number(e.target.value) })} />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Pos Y {activeCustom.y}%</span>
+                      <input type="range" min={-50} max={50} value={activeCustom.y} onChange={(e) => updateTextLayer(activeCustom.id, { y: Number(e.target.value) })} />
+                    </label>
+                  </div>
+                )}
+
+                {textLayers.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    {textLayers.map((tl, i) => (
+                      <div
+                        key={tl.id}
+                        className={`flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1 text-[10px] ${activeTextLayerId === tl.id ? 'border-[#0A84FF] bg-[#0A84FF]/15' : 'border-white/10 bg-white/5'}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectTextLayer(tl.id)}
+                          className="min-w-0 flex-1 cursor-pointer truncate text-left font-medium"
+                        >
+                          Text {i + 1}: {tl.text || 'Empty'}
+                        </button>
+                        <button type="button" onClick={() => updateTextLayer(tl.id, { hidden: !tl.hidden })} className="cursor-pointer opacity-75 hover:opacity-100">
+                          {tl.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                        </button>
+                        <button type="button" onClick={() => removeTextLayer(tl.id)} className="cursor-pointer text-red-400">
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Box Darkness</span><span className="font-semibold">{Math.round(preview.glassOpacity * 100)}%</span></div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={95}
+                    value={Math.round(preview.glassOpacity * 100)}
+                    onChange={(e) => updateLayerPreview({ glassOpacity: Number(e.target.value) / 100 }, 'Subtitle box opacity')}
+                    className="w-full"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-[10px]">
+                  <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Box Blur</span><span className="font-semibold">{preview.glassBlurPx}px</span></div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={28}
+                    value={preview.glassBlurPx}
+                    onChange={(e) => updateLayerPreview({ glassBlurPx: Number(e.target.value) }, 'Subtitle box blur')}
+                    className="w-full"
+                  />
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>Text Color</span>
+              <div className="grid grid-cols-6 gap-1.5">
+                {COLOR_SWATCHES.map((c) => {
+                  const isActive = (activeCustom ? activeCustom.color : activeColor).toLowerCase() === c.toLowerCase();
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => {
+                        if (activeCustom) updateTextLayer(activeCustom.id, { color: c });
+                        else setColorFn(c);
+                      }}
+                      className={`h-6 cursor-pointer rounded-full border ${isActive ? 'ring-2 ring-[#0A84FF]' : ''}`}
+                      style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </AccordionSection>
+      );
+    }
+
+    if (key === 'shapes' && selected === 'shapes') {
+      return (
+        <AccordionSection
+          key="shapes"
+          title="Shapes & Graphics"
+          Icon={ShapesIcon}
+          open={openSec.shapes}
+          onToggle={() => toggleSec('shapes')}
+          onMoveUp={upFn}
+          onMoveDown={downFn}
+          onReset={shapes.length > 0 ? clearShapes : undefined}
+        >
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-3 gap-1.5">
+              {SHAPE_KINDS.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => addShape(value, shapeColor)}
+                  className="hzf-glass-card flex cursor-pointer flex-col items-center justify-center gap-1.5 py-2.5 text-[10px] font-semibold"
+                >
+                  <svg width="36" height="20" viewBox="0 0 36 20" aria-hidden="true">
+                    {value === 'rect' && <rect x="5" y="2" width="26" height="16" rx="1" fill={shapeColor} />}
+                    {value === 'rounded' && <rect x="5" y="2" width="26" height="16" rx="5.5" fill={shapeColor} />}
+                    {value === 'circle' && <circle cx="18" cy="10" r="8" fill={shapeColor} />}
+                    {value === 'pill' && <rect x="2" y="4" width="32" height="12" rx="6" fill={shapeColor} />}
+                    {value === 'line' && <line x1="3" y1="10" x2="33" y2="10" stroke={shapeColor} strokeWidth="3.5" strokeLinecap="round" />}
+                    {value === 'arrow' && (
+                      <>
+                        <line x1="3" y1="10" x2="28" y2="10" stroke={shapeColor} strokeWidth="3" strokeLinecap="round" />
+                        <polyline points="21,4 30,10 21,16" fill="none" stroke={shapeColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                      </>
+                    )}
+                  </svg>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-6 gap-1.5">
+              {COLOR_SWATCHES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setShapeColor(c)}
+                  className={`h-6 cursor-pointer rounded-full border ${shapeColor === c ? 'ring-2 ring-[#0A84FF]' : ''}`}
+                  style={{ background: c, borderColor: 'rgba(255,255,255,0.28)' }}
+                />
+              ))}
+            </div>
+            {shapes.map((sh, i) => (
+              <div key={sh.id} className="hzf-glass-card flex flex-col gap-2 p-2.5">
+                <div className="flex items-center justify-between text-[10px] font-semibold">
+                  <span>Shape {i + 1} · {sh.kind}</span>
+                  <button type="button" onClick={() => removeShape(sh.id)} className="cursor-pointer text-red-400">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[10px]">
+                  <label className="flex flex-col gap-0.5">
+                    <span style={{ color: 'var(--hzf-text-muted)' }}>Size {sh.size}px</span>
+                    <input type="range" min={24} max={260} value={sh.size} onChange={(e) => updateShape(sh
