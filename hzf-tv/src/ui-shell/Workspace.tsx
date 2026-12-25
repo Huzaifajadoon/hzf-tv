@@ -2,17 +2,19 @@ import { DockviewReact, themeDark } from 'dockview-react';
 import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
 import { Captions, Clapperboard, Film, Layers, Pause, Play, Sliders } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { evaluateKeyframeValue, useKeyframeStore } from '../stores/keyframeStore';
+import type { KeyframeItem, KeyframeTarget, ShapeOverlay } from '../stores/keyframeStore';
 import { usePlaybackStore } from '../stores/playbackStore';
 import { useProjectStore } from '../stores/projectStore';
 import { buildClipPath, useTimelineStore } from '../stores/timelineStore';
 import { useUiStore } from '../stores/uiStore';
 import type { MobileTab } from '../stores/uiStore';
+import { QuickActionBar } from './components/QuickActionBar';
 import { InspectorPanel } from './panels/InspectorPanel';
 import { MediaPanel } from './panels/MediaPanel';
 import { PreviewPanel } from './panels/PreviewPanel';
 import { TimelinePanel } from './panels/TimelinePanel';
 import { TranscriptPanel } from './panels/TranscriptPanel';
-import { QuickActionBar } from './components/QuickActionBar';
 
 const PANEL_COMPONENTS: Record<string, any> = {
   media: () => <MediaPanel />,
@@ -21,6 +23,101 @@ const PANEL_COMPONENTS: Record<string, any> = {
   transcript: () => <TranscriptPanel />,
   timeline: () => <TimelinePanel />,
 };
+
+function evalLayerStyle(keyframes: KeyframeItem[], target: KeyframeTarget, time: number, baseOpacity: number) {
+  const scale = evaluateKeyframeValue(keyframes, target, 'scale', time, 100);
+  const x = evaluateKeyframeValue(keyframes, target, 'x', time, 0);
+  const y = evaluateKeyframeValue(keyframes, target, 'y', time, 0);
+  const rotate = evaluateKeyframeValue(keyframes, target, 'rotate', time, 0);
+  const kfOpacity = evaluateKeyframeValue(keyframes, target, 'opacity', time, 100);
+  return {
+    transform: `translate(${x}%, ${y}%) scale(${scale / 100}) rotate(${rotate}deg)`,
+    opacity: baseOpacity * (kfOpacity / 100),
+  };
+}
+
+function ShapeLayer({ shape }: { shape: ShapeOverlay }) {
+  const baseStyle: React.CSSProperties = {
+    position: 'absolute',
+    left: `${50 + shape.x}%`,
+    top: `${50 + shape.y}%`,
+    transform: 'translate(-50%, -50%)',
+    opacity: shape.opacity / 100,
+    pointerEvents: 'none',
+  };
+  const s = Math.max(16, shape.size);
+
+  if (shape.kind === 'line') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          width: `${s * 1.4}px`,
+          height: '4px',
+          borderRadius: '999px',
+          backgroundColor: shape.color,
+        }}
+      />
+    );
+  }
+  if (shape.kind === 'arrow') {
+    return (
+      <svg
+        width={s * 1.3}
+        height={s * 0.6}
+        viewBox="0 0 130 60"
+        style={baseStyle}
+      >
+        <line x1="6" y1="30" x2="108" y2="30" stroke={shape.color} strokeWidth="8" strokeLinecap="round" />
+        <polyline
+          points="86,10 116,30 86,50"
+          fill="none"
+          stroke={shape.color}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (shape.kind === 'circle') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          width: `${s}px`,
+          height: `${s}px`,
+          borderRadius: '9999px',
+          backgroundColor: shape.color,
+        }}
+      />
+    );
+  }
+  if (shape.kind === 'pill') {
+    return (
+      <div
+        style={{
+          ...baseStyle,
+          width: `${s * 1.4}px`,
+          height: `${s * 0.5}px`,
+          borderRadius: '9999px',
+          backgroundColor: shape.color,
+        }}
+      />
+    );
+  }
+  return (
+    <div
+      style={{
+        ...baseStyle,
+        width: `${s * 1.2}px`,
+        height: `${s * 0.72}px`,
+        borderRadius: shape.kind === 'rounded' ? '14px' : '2px',
+        backgroundColor: shape.color,
+      }}
+    />
+  );
+}
 
 function buildDefaultLayout(api: DockviewApi, mode: 'quick' | 'studio') {
   api.clear();
@@ -84,6 +181,8 @@ function MobileMiniPreview() {
   const tracks = useTimelineStore((s) => s.tracks);
   const subtitleCues = useTimelineStore((s) => s.subtitleCues);
   const timedSubsEnabled = useTimelineStore((s) => s.timedSubsEnabled);
+  const keyframes = useKeyframeStore((s) => s.keyframes);
+  const shapes = useKeyframeStore((s) => s.shapes);
   const currentTime = usePlaybackStore((s) => s.currentTime);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
   const togglePlay = usePlaybackStore((s) => s.togglePlay);
@@ -116,15 +215,27 @@ function MobileMiniPreview() {
     : undefined;
   const subText = activeCue?.text || preview.subtitleText || '';
 
+  const videoKf = evalLayerStyle(keyframes, 'video', currentTime, 1);
+  const imageKf = evalLayerStyle(keyframes, 'image', currentTime, 1);
+  const textKf = evalLayerStyle(keyframes, 'text', currentTime, (preview.opacity * preview.fill) / 10000);
+  const subKf = evalLayerStyle(
+    keyframes,
+    'subtitle',
+    currentTime,
+    ((subTrack?.opacity ?? 100) * (subTrack?.fill ?? 100)) / 10000,
+  );
+  const audioVol = Math.max(0, Math.min(1, evaluateKeyframeValue(keyframes, 'audio', 'volume', currentTime, 100) / 100));
+
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
+    el.volume = audioVol;
     if (isPlaying) {
       el.play().catch(() => {});
     } else {
       el.pause();
     }
-  }, [isPlaying]);
+  }, [isPlaying, audioVol]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -147,7 +258,6 @@ function MobileMiniPreview() {
       ? 280
       : 210;
   const boxHeight = customHeight ?? autoHeight;
-  const isCompact = boxHeight < 125;
 
   const onDragStart = (e: any) => {
     dragStartY.current = e.clientY;
@@ -165,106 +275,119 @@ function MobileMiniPreview() {
 
   return (
     <div className="mx-2 mt-2 flex shrink-0 flex-col">
-    <div
-      onClick={() => setMobileTab('preview')}
-      title="Tap to edit layers directly on Monitor"
-      className="relative flex w-full shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border"
-      style={{
-        height: `${boxHeight}px`,
-        borderColor: 'var(--hzf-border)',
-        backgroundColor: canvasBg,
-      }}
-    >
-      {activeVideo?.objectUrl ? (
-        <video
-          ref={videoRef}
-          src={activeVideo.objectUrl}
-          playsInline
-          muted
-          preload="auto"
-          className="h-full w-full"
-          style={{
-            objectFit: videoFit === 'cover' ? 'cover' : 'contain',
-            clipPath: buildClipPath(cropMask?.video),
-          }}
-        />
-      ) : activeImage?.thumbnailUrl ? (
-        <img
-          src={activeImage.thumbnailUrl}
-          alt=""
-          className="h-full w-full object-contain"
-          style={{ clipPath: buildClipPath(cropMask?.image) }}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); setMobileTab('media'); }}
-          className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/80 cursor-pointer"
-        >
-          Import Video / Photo
-        </button>
-      )}
-
-      {!isCompact && preview.sampleText && !textTrack?.hidden && (
-        <span
-          className="pointer-events-none absolute top-4 px-3 text-center text-base font-extrabold tracking-tight"
-          style={{
-            mixBlendMode: preview.blendMode,
-            opacity: (preview.opacity * preview.fill) / 10000,
-            color: isLightCanvas ? '#0A0A0D' : '#FFFFFF',
-            textShadow: isLightCanvas ? 'none' : '0 2px 10px rgba(0,0,0,0.8)',
-          }}
-        >
-          {preview.sampleText}
-        </span>
-      )}
-
-      {!isCompact && subText && !subTrack?.hidden && (
-        <span
-          className="pointer-events-none absolute bottom-10 max-w-[90%] truncate rounded-lg px-2.5 py-0.5 text-xs font-semibold"
-          style={{
-            backgroundColor: preview.glassOpacity > 0 ? `rgba(0,0,0,${preview.glassOpacity})` : 'transparent',
-            backdropFilter: preview.glassBlurPx > 0 ? `blur(${preview.glassBlurPx}px)` : undefined,
-            mixBlendMode: subTrack?.blendMode ?? 'normal',
-            opacity: ((subTrack?.opacity ?? 100) * (subTrack?.fill ?? 100)) / 10000,
-            color: isLightCanvas && preview.glassOpacity <= 0 ? '#0A0A0D' : '#FFFFFF',
-            textShadow: preview.glassOpacity <= 0 ? (isLightCanvas ? 'none' : '0 2px 6px rgba(0,0,0,0.9)') : undefined,
-          }}
-        >
-          {subText}
-        </span>
-      )}
-
-      {/* Play / Aspect Readout */}
-      <div className="absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); togglePlay(); }}
-          className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md cursor-pointer"
-        >
-          {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-          {currentTime.toFixed(1)}s
-        </button>
-
-        <span className="rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-semibold text-white/85 backdrop-blur-md">
-          {preview.aspectPreset} · {Math.round(boxHeight)}px
-        </span>
-      </div>
-    </div>
-    <div
-      onPointerDown={onDragStart}
-      onPointerMove={onDragMove}
-      onPointerUp={onDragEnd}
-      onPointerCancel={onDragEnd}
-      onDoubleClick={() => setCustomHeight(null)}
-      className="flex h-5 w-full cursor-ns-resize touch-none items-center justify-center"
-      title="Drag to resize preview · Double-tap to auto-fit"
-    >
       <div
-        className="h-1 w-12 rounded-full"
-        style={{ backgroundColor: 'var(--hzf-border-strong)' }}
-      />
-    </div>
+        onClick={() => setMobileTab('preview')}
+        title="Tap to edit layers directly on Monitor"
+        className="relative flex w-full shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border"
+        style={{
+          height: `${boxHeight}px`,
+          borderColor: 'var(--hzf-border)',
+          backgroundColor: canvasBg,
+        }}
+      >
+        {activeVideo?.objectUrl ? (
+          <video
+            ref={videoRef}
+            src={activeVideo.objectUrl}
+            playsInline
+            muted
+            preload="auto"
+            className="h-full w-full"
+            style={{
+              objectFit: videoFit === 'cover' ? 'cover' : 'contain',
+              clipPath: buildClipPath(cropMask?.video),
+              transform: videoKf.transform,
+              opacity: videoKf.opacity,
+            }}
+          />
+        ) : activeImage?.thumbnailUrl ? (
+          <img
+            src={activeImage.thumbnailUrl}
+            alt=""
+            className="h-full w-full object-contain"
+            style={{
+              clipPath: buildClipPath(cropMask?.image),
+              transform: imageKf.transform,
+              opacity: imageKf.opacity,
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setMobileTab('media'); }}
+            className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/80 cursor-pointer"
+          >
+            Import Video / Photo
+          </button>
+        )}
+
+        {shapes.map((sh) => (
+          <ShapeLayer key={sh.id} shape={sh} />
+        ))}
+
+        {preview.sampleText && !textTrack?.hidden && (
+          <span
+            className="pointer-events-none absolute top-4 px-3 text-center text-base font-extrabold tracking-tight"
+            style={{
+              mixBlendMode: preview.blendMode,
+              transform: textKf.transform,
+              opacity: textKf.opacity,
+              color: isLightCanvas ? '#0A0A0D' : '#FFFFFF',
+              textShadow: isLightCanvas ? 'none' : '0 2px 10px rgba(0,0,0,0.8)',
+            }}
+          >
+            {preview.sampleText}
+          </span>
+        )}
+
+        {subText && !subTrack?.hidden && (
+          <span
+            className="pointer-events-none absolute bottom-10 max-w-[90%] truncate rounded-lg px-2.5 py-0.5 text-xs font-semibold"
+            style={{
+              backgroundColor: preview.glassOpacity > 0 ? `rgba(0,0,0,${preview.glassOpacity})` : 'transparent',
+              backdropFilter: preview.glassBlurPx > 0 ? `blur(${preview.glassBlurPx}px)` : undefined,
+              mixBlendMode: subTrack?.blendMode ?? 'normal',
+              transform: subKf.transform,
+              opacity: subKf.opacity,
+              color: isLightCanvas && preview.glassOpacity <= 0 ? '#0A0A0D' : '#FFFFFF',
+              textShadow: preview.glassOpacity <= 0 ? (isLightCanvas ? 'none' : '0 2px 6px rgba(0,0,0,0.9)') : undefined,
+            }}
+          >
+            {subText}
+          </span>
+        )}
+
+        {/* Play / Size Controls */}
+        <div className="absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); togglePlay(); }}
+            className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md cursor-pointer"
+          >
+            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            {currentTime.toFixed(1)}s
+          </button>
+
+          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-semibold text-white/85 backdrop-blur-md">
+            {preview.aspectPreset} · {Math.round(boxHeight)}px
+            {keyframes.length > 0 ? ` · ${keyframes.length} ◆` : ''}
+          </span>
+        </div>
+      </div>
+      <div
+        onPointerDown={onDragStart}
+        onPointerMove={onDragMove}
+        onPointerUp={onDragEnd}
+        onPointerCancel={onDragEnd}
+        onDoubleClick={() => setCustomHeight(null)}
+        className="flex h-5 w-full cursor-ns-resize touch-none items-center justify-center"
+        title="Drag to resize preview · Double-tap to auto-fit"
+      >
+        <div
+          className="h-1 w-12 rounded-full"
+          style={{ backgroundColor: 'var(--hzf-border-strong)' }}
+        />
+      </div>
     </div>
   );
 }
@@ -363,7 +486,7 @@ export function Workspace() {
         />
       </div>
 
-      {/* Mobile: Touch-Friendly Single-Pane Workspace with Auto-Fit & Drag-to-Resize Preview */}
+      {/* Mobile: Touch-Friendly Single-Pane Workspace with Auto-Fit & Drag Preview */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
         {(mobileTab === 'inspector' || mobileTab === 'transcript' || mobileTab === 'timeline') && (
           <MobileMiniPreview />
@@ -375,7 +498,7 @@ export function Workspace() {
           {mobileTab === 'transcript' && <TranscriptPanel />}
           {mobileTab === 'timeline' && <TimelinePanel />}
         </div>
-                <QuickActionBar />
+        <QuickActionBar />
         <nav
           className="grid shrink-0 grid-cols-5 gap-1 border-t px-2 py-1.5"
           style={{
@@ -392,7 +515,7 @@ export function Workspace() {
                 onClick={() => setMobileTab(id)}
                 className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold cursor-pointer"
                 style={{
-                  color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
+                  color: active ? '#FFFFFF' : 'var(--hzf-text-muted)',
                   backgroundColor: active ? 'var(--hzf-accent)' : 'transparent',
                   boxShadow: active ? undefined : 'none',
                 }}
