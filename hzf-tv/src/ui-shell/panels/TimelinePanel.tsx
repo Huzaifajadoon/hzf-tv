@@ -370,14 +370,56 @@ export function TimelinePanel() {
                             opacity: seg.deleted ? 0.72 : 1,
                           }}
                         >
-                          <span className="truncate">
-                            {seg.deleted ? 'CUT' : `${(seg.end - seg.start).toFixed(1)}s`}
-                          </span>
+                                                 {isRealVideo && !seg.deleted && activeVideo?.filmstrip && activeVideo.filmstrip.length > 0 && (
+                         <div className="pointer-events-none absolute inset-0 flex overflow-hidden opacity-85">
+                           {activeVideo.filmstrip.map((frame, fi) => (
+                             <img
+                               key={fi}
+                               src={frame}
+                               alt=""
+                               draggable={false}
+                               className="h-full flex-1 object-cover"
+                             />
+                           ))}
+                         </div>
+                       )}
+                       <span className="relative z-10 truncate rounded bg-black/55 px-1 py-0.5">
+                         {seg.deleted ? 'CUT' : `${(seg.end - seg.start).toFixed(1)}s`}
+                       </span>
                         </button>
                       );
                     })}
                   </div>
                 ) : (
+                             ) : trk.kind === 'subtitle' && subtitleCues.length > 0 ? (
+               <div className="relative h-7 w-full">
+                 {subtitleCues.map((cue) => {
+                   const leftPct = (cue.start / safeDuration) * 100;
+                   const widthPct = Math.max(2, ((cue.end - cue.start) / safeDuration) * 100);
+                   return (
+                     <button
+                       key={cue.id}
+                       type="button"
+                       onPointerDown={(e) => e.stopPropagation()}
+                       onClick={(e) => {
+                         e.stopPropagation();
+                         setTime(cue.start);
+                       }}
+                       className="absolute top-0 bottom-0 flex items-center overflow-hidden rounded px-1.5 text-[9px] font-medium text-white cursor-pointer"
+                       style={{
+                         left: `${leftPct}%`,
+                         width: `${widthPct}%`,
+                         border: `1px solid ${trk.color}`,
+                         background: `linear-gradient(90deg, ${trk.color}66, ${trk.color}40)`,
+                       }}
+                       title={`${cue.start.toFixed(1)}s - ${cue.end.toFixed(1)}s: ${cue.text}`}
+                     >
+                       <span className="truncate">{cue.text}</span>
+                     </button>
+                   );
+                 })}
+               </div>
+             ) : (
                   <div
                     className="relative flex h-7 items-center overflow-hidden rounded px-2 text-[10px] font-medium text-white/90"
                     style={{
