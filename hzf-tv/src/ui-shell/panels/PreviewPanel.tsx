@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
 import {
