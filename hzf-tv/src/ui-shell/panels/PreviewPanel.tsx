@@ -1600,7 +1600,6 @@ if ((exportAbortRef.current as string) === 'cancel') {
               }}
             />
           )}
-          color: canvasBg.toLowerCase() === '#ffffff' ? '#0A0A0C' : '#FFFFFF',
           {activeImage?.objectUrl && !imageHidden && (
             <img
               ref={imageRef}
