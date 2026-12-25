@@ -13,8 +13,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useState } from 'react';
-import { useKeyframeStore } from '../../stores/keyframeStore';
+import { useEffect, useState } from 'react';
+import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
+import { usePlaybackStore } from '../../stores/playbackStore';
 import type { ShapeKind } from '../../stores/keyframeStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { COLOR_PRESETS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
@@ -89,7 +90,42 @@ export function InspectorPanel() {
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
   const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
 
-  const [selected, setSelected] = useState<TargetLayer>('text');
+  const selectedTrackId = useTimelineStore((s) => s.selectedTrackId);
+  const currentTime = usePlaybackStore((s) => s.currentTime);
+  const keyframes = useKeyframeStore((s) => s.keyframes);
+  const addKeyframe = useKeyframeStore((s) => s.addKeyframe);
+  const clearKeyframes = useKeyframeStore((s) => s.clearKeyframes);
+  const colorGrade = useMediaEffectsStore((s) => s.color);
+  const applyColorPreset = useMediaEffectsStore((s) => s.applyColorPreset);
+  const setColor = useMediaEffectsStore((s) => s.setColor);
+  const resetColor = useMediaEffectsStore((s) => s.resetColor);
+
+  const trackIdToTab = (id: string | null): TargetLayer => {
+    if (id === 'trk-video') return 'video';
+    if (id === 'trk-image') return 'image';
+    if (id === 'trk-subtitle') return 'subtitle';
+    if (id === 'trk-audio') return 'voice';
+    return 'text';
+  };
+
+  const [selected, setSelected] = useState<TargetLayer>(() => trackIdToTab(selectedTrackId));
+
+  useEffect(() => {
+    setSelected(trackIdToTab(selectedTrackId));
+  }, [selectedTrackId]);
+
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const layer = (e as CustomEvent).detail as string | undefined;
+      if (layer === 'video' || layer === 'image' || layer === 'text' || layer === 'subtitle' || layer === 'shapes') {
+        setSelected(layer);
+      } else if (layer === 'audio' || layer === 'voice') {
+        setSelected('voice');
+      }
+    };
+    window.addEventListener('hzf-select-layer', onPick);
+    return () => window.removeEventListener('hzf-select-layer', onPick);
+  }, []);
   const [shapeColor, setShapeColor] = useState('#0A84FF');
 
   const meta = LAYER_TABS.find((t) => t.key === selected) ?? LAYER_TABS[2];
@@ -202,6 +238,87 @@ export function InspectorPanel() {
 
       {/* Scrollable Layer Controls Body */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+        {/* Universal iOS Liquid Glass Transform Card (Scale, Rotate, Move X/Y) for Video, Photo, Title & Sub */}
+        {(selected === 'video' || selected === 'image' || selected === 'text' || selected === 'subtitle') && (() => {
+          const kfTarget = selected;
+          const sc = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'scale', currentTime, 100));
+          const rot = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'rotate', currentTime, 0));
+          const px = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'x', currentTime, 0));
+          const py = Math.round(evaluateKeyframeValue(keyframes, kfTarget, 'y', currentTime, 0));
+          return (
+            <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold">Transform ({meta.label})</span>
+                <button
+                  type="button"
+                  onClick={() => clearKeyframes(kfTarget)}
+                  className="hzf-glass-pill cursor-pointer px-2 py-0.5 text-[10px] font-semibold"
+                >
+                  Reset
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="flex flex-col gap-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--hzf-text-muted)' }}>Scale</span>
+                    <span className="font-semibold tabular-nums">{sc}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={25}
+                    max={300}
+                    value={sc}
+                    onChange={(e) => addKeyframe(kfTarget, 'scale', currentTime, Number(e.target.value), 'easeInOut')}
+                    className="w-full"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--hzf-text-muted)' }}>Rotate</span>
+                    <span className="font-semibold tabular-nums">{rot}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    value={rot}
+                    onChange={(e) => addKeyframe(kfTarget, 'rotate', currentTime, Number(e.target.value), 'easeInOut')}
+                    className="w-full"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--hzf-text-muted)' }}>Move X</span>
+                    <span className="font-semibold tabular-nums">{px}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    value={px}
+                    onChange={(e) => addKeyframe(kfTarget, 'x', currentTime, Number(e.target.value), 'easeInOut')}
+                    className="w-full"
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5 text-[10px]">
+                  <div className="flex justify-between">
+                    <span style={{ color: 'var(--hzf-text-muted)' }}>Move Y</span>
+                    <span className="font-semibold tabular-nums">{py}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-50}
+                    max={50}
+                    value={py}
+                    onChange={(e) => addKeyframe(kfTarget, 'y', currentTime, Number(e.target.value), 'easeInOut')}
+                    className="w-full"
+                  />
+                </label>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* SHAPES TAB with visual icons + full Color Wheel */}
         {selected === 'shapes' && (
           <div className="flex flex-col gap-3">
