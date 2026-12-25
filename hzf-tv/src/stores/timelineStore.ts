@@ -15,12 +15,30 @@ export interface SubtitleCue {
   text: string;
 }
 
+export interface TextLayerItem {
+  id: string;
+  text: string;
+  color: string;
+  font: string;
+  sizePct: number; // 50..250 (100 default)
+  x: number;       // -50..50
+  y: number;       // -50..50
+  opacity: number; // 0..100
+  hidden?: boolean;
+  start?: number;
+  end?: number;
+}
+
+export type TextAnimType = 'none' | 'fade' | 'slideUp' | 'pop' | 'zoomIn';
+
 export interface ClipSegment {
   id: string;
   start: number;
   end: number;
   deleted?: boolean;
 }
+
+export const DEFAULT_TRACK_ORDER = ['subtitle', 'text', 'shapes', 'image', 'video', 'audio'];
 
 const MAX_HISTORY = 100;
 export const DEFAULT_CROP_MASK: CropMaskState = {
@@ -58,7 +76,6 @@ export function buildClipPath(cm?: CropMaskState): string | undefined {
   }
   return undefined;
 }
-
 
 export function getEffectiveSegments(totalDuration: number, segments: ClipSegment[]): ClipSegment[] {
   const safeDur = Math.max(0.5, totalDuration);
@@ -194,7 +211,14 @@ const initialLayerPreview: LayerPreviewState = {
 interface TimelineState {
   tracks: TrackItem[];
   selectedTrackId: string;
+  trackOrder: string[];
   layerPreview: LayerPreviewState;
+  textColor: string;
+  subColor: string;
+  captionFont: string;
+  subAnimation: TextAnimType;
+  textLayers: TextLayerItem[];
+  activeTextLayerId: string | null;
   videoFit: 'contain' | 'cover';
   cropMask: { video: CropMaskState; image: CropMaskState };
   subtitleCues: SubtitleCue[];
@@ -204,7 +228,17 @@ interface TimelineState {
   past: HistorySnapshot[];
   future: HistorySnapshot[];
   selectTrack: (id: string) => void;
+  moveTrackOrder: (key: string, dir: -1 | 1) => void;
+  setTrackOrder: (order: string[]) => void;
   setVideoFit: (fit: 'contain' | 'cover') => void;
+  setTextColor: (color: string) => void;
+  setSubColor: (color: string) => void;
+  setCaptionFont: (font: string) => void;
+  setSubAnimation: (anim: TextAnimType) => void;
+  addTextLayer: (text?: string) => string;
+  updateTextLayer: (id: string, patch: Partial<Omit<TextLayerItem, 'id'>>) => void;
+  removeTextLayer: (id: string) => void;
+  selectTextLayer: (id: string | null) => void;
   updateCropMask: (layer: 'video' | 'image', patch: Partial<CropMaskState>) => void;
   resetCropMask: (layer: 'video' | 'image') => void;
   toggleTrackFlag: (id: string, flag: 'locked' | 'syncLocked' | 'muted' | 'hidden') => void;
@@ -289,8 +323,87 @@ export const useTimelineStore = create<TimelineState>()(
     (set, get) => ({
       tracks: initialTracks,
       selectedTrackId: 'trk-video',
+      trackOrder: [...DEFAULT_TRACK_ORDER],
       layerPreview: initialLayerPreview,
+      textColor: '#FFFFFF',
+      subColor: '#FFFFFF',
+      captionFont: 'Inter',
+      subAnimation: 'none',
+      textLayers: [],
+      activeTextLayerId: null,
       videoFit: 'contain',
+      cropMask: { video: { ...DEFAULT_CROP_MASK }, image: { ...DEFAULT_CROP_MASK } },
+      subtitleCues: [],
+      timedSubsEnabled: true,
+      segments: [],
+      selectedSegmentId: null,
+      past: [],
+      future: [],
+
+      selectTrack: (id) => set({ selectedTrackId: id }),
+
+      setTrackOrder: (trackOrder) => set({ trackOrder }),
+
+      moveTrackOrder: (key, dir) =>
+        set((s) => {
+          const base = s.trackOrder.length > 0 ? [...s.trackOrder] : [...DEFAULT_TRACK_ORDER];
+          if (!base.includes(key)) base.push(key);
+          const idx = base.indexOf(key);
+          const nextIdx = idx + dir;
+          if (idx === -1 || nextIdx < 0 || nextIdx >= base.length) return s;
+          [base[idx], base[nextIdx]] = [base[nextIdx], base[idx]];
+          return { trackOrder: base };
+        }),
+
+      setVideoFit: (videoFit) => set((s) => ({ videoFit, ...pushHistory(s, `Set video fit to ${videoFit}`) })),
+
+      setTextColor: (textColor) => set({ textColor }),
+      setSubColor: (subColor) => set({ subColor }),
+      setCaptionFont: (captionFont) => {
+        try { localStorage.setItem('hzf-tv-custom-font', captionFont); } catch {}
+        set({ captionFont });
+      },
+      setSubAnimation: (subAnimation) => set({ subAnimation }),
+
+      addTextLayer: (text = 'New Text') => {
+        const id = `txt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        set((s) => ({
+          textLayers: [
+            ...s.textLayers,
+            {
+              id,
+              text,
+              color: s.textColor || '#FFFFFF',
+              font: s.captionFont || 'Inter',
+              sizePct: 100,
+              x: 0,
+              y: Math.max(-35, Math.min(35, (s.textLayers.length % 4 - 1) * 14)),
+              opacity: 100,
+              hidden: false,
+            },
+          ],
+          activeTextLayerId: id,
+          selectedTrackId: 'trk-text',
+        }));
+        return id;
+      },
+
+      updateTextLayer: (id, patch) =>
+        set((s) => ({
+          textLayers: s.textLayers.map((tl) => (tl.id === id ? { ...tl, ...patch } : tl)),
+        })),
+
+      removeTextLayer: (id) =>
+        set((s) => {
+          const next = s.textLayers.filter((tl) => tl.id !== id);
+          return {
+            textLayers: next,
+            activeTextLayerId: s.activeTextLayerId === id ? (next[0]?.id ?? null) : s.activeTextLayerId,
+          };
+        }),
+
+      selectTextLayer: (activeTextLayerId) => set({ activeTextLayerId }),
+
       updateCropMask: (layer, patch) =>
         set((s) => ({
           cropMask: {
@@ -308,18 +421,6 @@ export const useTimelineStore = create<TimelineState>()(
           },
           ...pushHistory(s, `Reset crop on ${layer}`),
         })),
-      
-      cropMask: { video: { ...DEFAULT_CROP_MASK }, image: { ...DEFAULT_CROP_MASK } },
-      subtitleCues: [],
-      timedSubsEnabled: true,
-      segments: [],
-      selectedSegmentId: null,
-      past: [],
-      future: [],
-
-      selectTrack: (id) => set({ selectedTrackId: id }),
-
-      setVideoFit: (videoFit) => set((s) => ({ videoFit, ...pushHistory(s, `Set video fit to ${videoFit}`) })),
 
       toggleTrackFlag: (id, flag) => {
         const state = get();
@@ -479,7 +580,14 @@ export const useTimelineStore = create<TimelineState>()(
       resetTimelineDemo: () =>
         set({
           tracks: initialTracks,
+          trackOrder: [...DEFAULT_TRACK_ORDER],
           layerPreview: initialLayerPreview,
+          textColor: '#FFFFFF',
+          subColor: '#FFFFFF',
+          captionFont: 'Inter',
+          subAnimation: 'none',
+          textLayers: [],
+          activeTextLayerId: null,
           videoFit: 'contain',
           cropMask: { video: { ...DEFAULT_CROP_MASK }, image: { ...DEFAULT_CROP_MASK } },
           subtitleCues: [],
@@ -505,11 +613,24 @@ export const useTimelineStore = create<TimelineState>()(
           video: clean(state.cropMask?.video),
           image: clean(state.cropMask?.image),
         };
+        if (!Array.isArray(state.trackOrder) || state.trackOrder.length === 0) {
+          state.trackOrder = [...DEFAULT_TRACK_ORDER];
+        }
+        if (!Array.isArray(state.textLayers)) {
+          state.textLayers = [];
+        }
       },
       partialize: (state) => ({
         tracks: state.tracks,
         selectedTrackId: state.selectedTrackId,
+        trackOrder: state.trackOrder,
         layerPreview: state.layerPreview,
+        textColor: state.textColor,
+        subColor: state.subColor,
+        captionFont: state.captionFont,
+        subAnimation: state.subAnimation,
+        textLayers: state.textLayers,
+        activeTextLayerId: state.activeTextLayerId,
         videoFit: state.videoFit,
         cropMask: state.cropMask,
         subtitleCues: state.subtitleCues,
