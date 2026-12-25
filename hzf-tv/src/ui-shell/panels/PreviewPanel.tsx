@@ -391,9 +391,10 @@ export function PreviewPanel() {
       return '#000000';
     }
   });
-  const pickBg = (bg: string) => {
+    const pickBg = (bg: string) => {
     setCanvasBg(bg);
-        window.dispatchEvent(new CustomEvent('hzf-canvas-bg', { detail: bg }));
+    try { localStorage.setItem('hzf-tv-canvas-bg', bg); } catch {}
+    window.dispatchEvent(new CustomEvent('hzf-canvas-bg', { detail: bg }));
   };
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
