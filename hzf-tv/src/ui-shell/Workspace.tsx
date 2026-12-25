@@ -168,8 +168,7 @@ function MobileMiniPreview() {
           Import Video / Photo
         </button>
       )}
-
-      {preview.sampleText && !textTrack?.hidden && (
+            {size !== 'mini' && preview.sampleText && !textTrack?.hidden && (
         <span
           className="pointer-events-none absolute top-4 px-3 text-center text-base font-extrabold tracking-tight text-white"
           style={{
@@ -181,8 +180,7 @@ function MobileMiniPreview() {
           {preview.sampleText}
         </span>
       )}
-
-      {subText && !subTrack?.hidden && (
+       {size !== 'mini' && subText && !subTrack?.hidden && (
         <span
           className="pointer-events-none absolute bottom-10 max-w-[90%] truncate rounded-lg px-2.5 py-0.5 text-xs font-semibold text-white"
           style={{
