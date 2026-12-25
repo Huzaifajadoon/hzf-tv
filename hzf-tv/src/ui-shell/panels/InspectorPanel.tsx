@@ -415,7 +415,7 @@ export function InspectorPanel() {
                           style={{
                             borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                             backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                            color: active ? '#0A0A0C' : 'var(--hzf-text)',
+                            color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
                           }}
                         >
                           {sh.label}
