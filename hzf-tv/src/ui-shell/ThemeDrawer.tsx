@@ -252,7 +252,7 @@ export function ThemeDrawer() {
                     color: on ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
                   }}
                 >
-                  {[invalid URL]}
+                  {preset.name}
                 </button>
               );
             })}
@@ -296,12 +296,12 @@ export function ThemeDrawer() {
           </div>
           <div className="grid grid-cols-4 gap-2">
             {ACCENT_OPTIONS.map((opt) => {
-              const on = accentId === [invalid URL];
+              const on = accentId === opt.id ;
               return (
                 <button
-                  key={[invalid URL]}
+                  key={opt.id}
                   type="button"
-                  onClick={() => setAccentId([invalid URL])}
+                  onClick={() => setAccentId(opt.id)}
                   className="flex flex-col items-center gap-1.5 rounded-2xl border p-2 text-[10px] font-semibold cursor-pointer"
                   style={{
                     borderColor: on ? 'var(--hzf-accent)' : 'var(--hzf-border)',
@@ -312,7 +312,7 @@ export function ThemeDrawer() {
                   <span
                     className="h-7 w-7 rounded-full border shadow-sm"
                     style={{
-                      background: [invalid URL],
+                      background: opt.swatch,
                       borderColor: on ? 'var(--hzf-text)' : 'rgba(255,255,255,0.28)',
                     }}
                   />
