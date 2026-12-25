@@ -1641,6 +1641,8 @@ if ((exportAbortRef.current as string) === 'cancel') {
                   cropLeft: evaluateKeyframeValue(keyframes, 'image', 'cropLeft', currentTime, cropMask?.image?.cropLeft ?? 0),
                   cropRight: evaluateKeyframeValue(keyframes, 'image', 'cropRight', currentTime, cropMask?.image?.cropRight ?? 0),
                 }),
+                            WebkitTouchCallout: 'none',
+              }}
             />
           )}
 
@@ -1649,15 +1651,15 @@ if ((exportAbortRef.current as string) === 'cancel') {
               ref={textRef}
               className="pointer-events-none absolute z-20 w-max max-w-[92%] select-none px-1.5 py-0.5 text-center font-black tracking-tight text-white"
               style={{
-                left: `${50 + textT.x}%`,
-                top: `${50 + textT.y}%`,
-                transform: `translate(-50%, -50%) scale(${textT.scale})`,
+                left: `${50 + textT.x + kfX('text')}%`,
+                top: `${50 + textT.y + kfY('text')}%`,
+                transform: `translate(-50%, -50%) scale(${textT.scale * kfScale('text')}) rotate(${kfRot('text')}deg)`,
                 fontSize:
                   preview.aspectPreset === '9:16'
                     ? 'clamp(1.2rem, 4.5vw, 1.9rem)'
                     : 'clamp(1.6rem, 5vw, 3rem)',
                 mixBlendMode: preview.blendMode,
-                opacity: (preview.opacity / 100) * (preview.fill / 100),
+                opacity: (preview.opacity / 100) * (preview.fill / 100) * kfOp('text'),
                 color: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? '#0A0A0D' : '#FFFFFF',
                 textShadow: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? 'none' : '0 2px 20px rgba(0,0,0,0.45)',
               }}
@@ -1671,28 +1673,60 @@ if ((exportAbortRef.current as string) === 'cancel') {
               ref={subtitleRef}
               className="pointer-events-none absolute z-30 w-max max-w-[88%] select-none rounded-xl border px-3 py-1.5 text-center text-[11px] font-medium text-white shadow-lg sm:text-sm"
               style={{
-                left: `${50 + subtitleT.x}%`,
-                top: `${50 + subtitleT.y}%`,
-                transform: `translate(-50%, -50%) scale(${subtitleT.scale})`,
+                left: `${50 + subtitleT.x + kfX('subtitle')}%`,
+                top: `${50 + subtitleT.y + kfY('subtitle')}%`,
+                transform: `translate(-50%, -50%) scale(${subtitleT.scale * kfScale('subtitle')}) rotate(${kfRot('subtitle')}deg)`,
                 borderColor: brandLocked ? 'var(--hzf-accent)' : preview.glassOpacity <= 0 ? 'transparent' : 'rgba(255,255,255,0.28)',
                 boxShadow: preview.glassOpacity <= 0 ? 'none' : undefined,
                 backgroundColor: `rgba(12, 14, 20, ${preview.glassOpacity})`,
                 backdropFilter: `blur(${preview.glassBlurPx}px)`,
                 WebkitBackdropFilter: `blur(${preview.glassBlurPx}px)`,
                 mixBlendMode: subtitleTrack?.blendMode ?? 'normal',
-                opacity: ((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000,
+                opacity: (((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000) * kfOp('subtitle'),
               }}
             >
               {shownSubtitle}
               {brandLocked && (
                 <span
                   className="ml-1.5 rounded px-1 py-0.5 text-[8px] font-bold"
-                  style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
+                  style={{ backgroundColor: 'var(--hzf-accent)', color: 'var(--hzf-accent-ink, #FFFFFF)' }}
                 >
                   LOCKED
                 </span>
               )}
             </div>
+          )}
+
+          {shapes.map((sh) => {
+            const s = Math.max(16, sh.size);
+            const base: React.CSSProperties = {
+              position: 'absolute',
+              left: `${50 + sh.x}%`,
+              top: `${50 + sh.y}%`,
+              transform: 'translate(-50%, -50%)',
+              opacity: sh.opacity / 100,
+              pointerEvents: 'none',
+              zIndex: 25,
+            };
+            if (sh.kind === 'line') {
+              return <div key={sh.id} style={{ ...base, width: `${s * 1.4}px`, height: '4px', borderRadius: '999px', backgroundColor: sh.color }} />;
+            }
+            if (sh.kind === 'arrow') {
+              return (
+                <svg key={sh.id} width={s * 1.3} height={s * 0.6} viewBox="0 0 130 60" style={base}>
+                  <line x1="6" y1="30" x2="108" y2="30" stroke={sh.color} strokeWidth="8" strokeLinecap="round" />
+                  <polyline points="86,10 116,30 86,50" fill="none" stroke={sh.color} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              );
+            }
+            if (sh.kind === 'circle') {
+              return <div key={sh.id} style={{ ...base, width: `${s}px`, height: `${s}px`, borderRadius: '9999px', backgroundColor: sh.color }} />;
+            }
+            if (sh.kind === 'pill') {
+              return <div key={sh.id} style={{ ...base, width: `${s * 1.4}px`, height: `${s * 0.5}px`, borderRadius: '9999px', backgroundColor: sh.color }} />;
+            }
+            return <div key={sh.id} style={{ ...base, width: `${s * 1.2}px`, height: `${s * 0.72}px`, borderRadius: sh.kind === 'rounded' ? '14px' : '2px', backgroundColor: sh.color }} />;
+          })}
           )}
 
           {activeAudio && (
