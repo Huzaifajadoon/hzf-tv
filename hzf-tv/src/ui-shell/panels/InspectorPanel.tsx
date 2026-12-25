@@ -112,7 +112,7 @@ export function InspectorPanel() {
               style={{
                 borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                 backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-                color: active ? '#FFFFFF' : 'var(--hzf-text)',
+                color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
               }}
             >
               {tab.label}
