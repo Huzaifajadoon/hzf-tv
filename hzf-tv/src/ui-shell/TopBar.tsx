@@ -1,4 +1,3 @@
-```react
 import { Layers, Palette, Plus, Redo2, RotateCcw, ShieldCheck, Undo2, Zap } from 'lucide-react';
 import { LockBadge } from '../components/LockBadge';
 import { useProjectStore } from '../stores/projectStore';
@@ -176,4 +175,3 @@ export function TopBar() {
     </header>
   );
 }
-```
