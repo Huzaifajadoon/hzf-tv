@@ -450,16 +450,31 @@ export function TimelinePanel() {
                           {label}
                         </span>
                       </>
+                      ) : isRealImage && activeImage?.thumbnailUrl ? (
+                      <>
+                        <div className="pointer-events-none absolute inset-0 flex overflow-hidden opacity-75">
+                          {Array.from({ length: 6 }).map((_, pi) => (
+                            <img
+                              key={pi}
+                              src={activeImage.thumbnailUrl}
+                              alt=""
+                              draggable={false}
+                              className="h-full flex-1 object-cover"
+                            />
+                          ))}
+                        </div>
+                        <span className="relative z-10 truncate rounded bg-black/55 px-1 py-0.5 text-[9px] text-white">
+                          {label}
+                        </span>
+                      </>
                     ) : (
                       <span
                         className="truncate"
                         style={{ color: isEmptyMedia ? 'var(--hzf-text-muted)' : undefined }}
                       >
-                        {isRealImage ? `Photo: ${label}` : label}
+                        {label}
                       </span>
                     )}
-                  </div>
-                )}
 
                 {/* Live Playhead */}
                 <div
