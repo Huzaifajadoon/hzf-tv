@@ -1,4 +1,5 @@
-import { Layers, Palette, Redo2, RotateCcw, ShieldCheck, Undo2, Zap } from 'lucide-react';
+```react
+import { Layers, Palette, Plus, Redo2, RotateCcw, ShieldCheck, Undo2, Zap } from 'lucide-react';
 import { LockBadge } from '../components/LockBadge';
 import { useProjectStore } from '../stores/projectStore';
 import { useTimelineStore } from '../stores/timelineStore';
@@ -15,19 +16,20 @@ export function TopBar() {
 
   const mode = useUiStore((s) => s.mode);
   const setMode = useUiStore((s) => s.setMode);
+  const mobileTab = useUiStore((s) => s.mobileTab);
+  const setMobileTab = useUiStore((s) => s.setMobileTab);
   const locks = useUiStore((s) => s.locks);
   const toggleLock = useUiStore((s) => s.toggleLock);
   const themeDrawerOpen = useUiStore((s) => s.themeDrawerOpen);
   const setThemeDrawerOpen = useUiStore((s) => s.setThemeDrawerOpen);
   const requestLayoutReset = useUiStore((s) => s.requestLayoutReset);
 
-  const isolated = typeof window !== 'undefined' && window.crossOriginIsolated;
+  const importActive = mobileTab === 'media';
 
   return (
     <header
-      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
+      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-2.5"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--hzf-surface) 82%, transparent)',
         borderColor: 'var(--hzf-border)',
         color: 'var(--hzf-text)',
       }}
@@ -35,23 +37,17 @@ export function TopBar() {
       {/* Left: Brand */}
       <div className="flex min-w-0 items-center gap-2">
         <div
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold tracking-wider shadow-sm"
+          className="flex h-7 w-7 shrink-0 items-center justify-center text-[10px] font-bold tracking-wider"
           style={{
+            borderRadius: 'var(--hzf-radius-sm)',
             backgroundColor: 'var(--hzf-accent)',
             color: 'var(--hzf-accent-ink, #FFFFFF)',
           }}
         >
-        JA
+          JA
         </div>
         <div className="flex min-w-0 flex-col">
-          <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-semibold tracking-tight">Jadoon Agency</span>
-            <span
-              className="h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: isolated ? '#30D158' : '#FF9F0A' }}
-              title={isolated ? 'AI Ready' : 'Standard'}
-            />
-          </div>
+          <span className="truncate text-sm font-semibold tracking-tight">Jadoon Agency</span>
           <input
             value={projectName}
             onChange={(e) => setProjectName(e.target.value)}
@@ -65,13 +61,17 @@ export function TopBar() {
       {/* Center: Quick vs Studio (desktop) */}
       <div className="hidden items-center gap-1.5 md:flex">
         <div
-          className="inline-flex rounded-full border p-0.5"
-          style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-bg)' }}
+          className="inline-flex border p-0.5"
+          style={{
+            borderRadius: 'var(--hzf-btn-radius)',
+            borderColor: 'var(--hzf-border)',
+            backgroundColor: 'var(--hzf-bg)',
+          }}
         >
           <button
             type="button"
             onClick={() => setMode('quick')}
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={{
               backgroundColor: mode === 'quick' ? 'var(--hzf-accent)' : 'transparent',
               color: mode === 'quick' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
@@ -83,7 +83,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => setMode('studio')}
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={{
               backgroundColor: mode === 'studio' ? 'var(--hzf-accent)' : 'transparent',
               color: mode === 'studio' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
@@ -95,14 +95,29 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Right: Compact crisp controls */}
+      {/* Right: Import + Undo/Redo + Theme */}
       <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setMobileTab(importActive ? 'preview' : 'media')}
+          title="Import video, photo, or audio"
+          className="inline-flex h-8 items-center gap-1 border px-2.5 text-xs font-semibold cursor-pointer md:hidden"
+          style={{
+            backgroundColor: importActive ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
+            color: importActive ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
+            borderColor: importActive ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+          <span>Import</span>
+        </button>
+
         <button
           type="button"
           onClick={undo}
           disabled={pastLen === 0}
           title={`Undo (${pastLen})`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center border disabled:opacity-30 cursor-pointer"
           style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
         >
           <Undo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -112,7 +127,7 @@ export function TopBar() {
           onClick={redo}
           disabled={futureLen === 0}
           title={`Redo (${futureLen})`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
+          className="inline-flex h-8 w-8 items-center justify-center border disabled:opacity-30 cursor-pointer"
           style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
         >
           <Redo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -136,7 +151,7 @@ export function TopBar() {
             onClick={requestLayoutReset}
             disabled={locks.layoutLocked}
             title="Reset layout"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center border disabled:opacity-30 cursor-pointer"
             style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -146,8 +161,8 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => setThemeDrawerOpen(!themeDrawerOpen)}
-          title="Themes & Locks"
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold cursor-pointer"
+          title="Themes & Appearance"
+          className="inline-flex h-8 items-center gap-1 border px-2.5 text-xs font-semibold cursor-pointer"
           style={{
             backgroundColor: themeDrawerOpen ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
             color: themeDrawerOpen ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
@@ -161,3 +176,4 @@ export function TopBar() {
     </header>
   );
 }
+```
