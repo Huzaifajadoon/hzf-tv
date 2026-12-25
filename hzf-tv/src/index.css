@@ -1,22 +1,78 @@
 @import "tailwindcss";
 
-:root {
-  --hzf-bg: #0e1014;
-  --hzf-surface: #161920;
-  --hzf-surface-alt: #1f242e;
-  --hzf-border: #2c3340;
-  --hzf-text: #f2f4f8;
-  --hzf-text-muted: #9aa4b5;
-  --hzf-accent: #4f8cff;
-  --hzf-accent-2: #22c55e;
-  --hzf-playhead: #ff5c5c;
-  --hzf-radius: 10px;
-  --hzf-radius-sm: 6px;
-  --hzf-glass-blur: 16px;
+/* ═══════════════════════════════════════════════════════════════════
+   HZF.TV — Pure Apple Liquid Glass (iOS 26 / macOS Tahoe Inspired)
+   Automatically adapts to device Dark / Light mode.
+   ═══════════════════════════════════════════════════════════════════ */
+
+:root,
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+  --hzf-bg: #07080d;
+  --hzf-bg-glow-1: rgba(10, 132, 255, 0.20);
+  --hzf-bg-glow-2: rgba(94, 92, 230, 0.16);
+  --hzf-bg-glow-3: rgba(48, 209, 88, 0.08);
+
+  --hzf-surface: rgba(28, 28, 34, 0.62);
+  --hzf-surface-alt: rgba(44, 44, 52, 0.50);
+  --hzf-surface-solid: #1c1c1e;
+  --hzf-border: rgba(255, 255, 255, 0.14);
+  --hzf-border-strong: rgba(255, 255, 255, 0.24);
+  --hzf-specular: rgba(255, 255, 255, 0.28);
+  --hzf-specular-soft: rgba(255, 255, 255, 0.12);
+
+  --hzf-text: #f5f5f7;
+  --hzf-text-muted: rgba(235, 235, 245, 0.64);
+  --hzf-accent: #0a84ff;
+  --hzf-accent-top: #389bff;
+  --hzf-accent-bottom: #0066dd;
+  --hzf-accent-glow: rgba(10, 132, 255, 0.36);
+  --hzf-accent-2: #30d158;
+  --hzf-playhead: #ff453a;
+
+  --hzf-radius: 22px;
+  --hzf-radius-sm: 14px;
+  --hzf-glass-blur: 28px;
+  --hzf-glass-sat: 190%;
+
+  --hzf-shadow-glass: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.06);
+  --hzf-shadow-btn: 0 4px 12px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+  --hzf-shadow-btn-active: 0 1px 4px rgba(0, 0, 0, 0.40), inset 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-color-scheme="light"] {
+  color-scheme: light;
+  --hzf-bg: #f2f2f7;
+  --hzf-bg-glow-1: rgba(0, 122, 255, 0.14);
+  --hzf-bg-glow-2: rgba(88, 86, 214, 0.10);
+  --hzf-bg-glow-3: rgba(52, 199, 89, 0.08);
+
+  --hzf-surface: rgba(255, 255, 255, 0.68);
+  --hzf-surface-alt: rgba(255, 255, 255, 0.52);
+  --hzf-surface-solid: #ffffff;
+  --hzf-border: rgba(0, 0, 0, 0.09);
+  --hzf-border-strong: rgba(0, 0, 0, 0.15);
+  --hzf-specular: rgba(255, 255, 255, 0.95);
+  --hzf-specular-soft: rgba(255, 255, 255, 0.72);
+
+  --hzf-text: #0a0a0d;
+  --hzf-text-muted: rgba(60, 60, 67, 0.68);
+  --hzf-accent: #007aff;
+  --hzf-accent-top: #3395ff;
+  --hzf-accent-bottom: #0062d6;
+  --hzf-accent-glow: rgba(0, 122, 255, 0.28);
+  --hzf-accent-2: #34c759;
+  --hzf-playhead: #ff3b30;
+
+  --hzf-shadow-glass: 0 10px 28px rgba(0, 0, 0, 0.08), 0 1px 0 rgba(255, 255, 255, 0.85);
+  --hzf-shadow-btn: 0 3px 10px rgba(0, 0, 0, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(0, 0, 0, 0.05);
+  --hzf-shadow-btn-active: 0 1px 3px rgba(0, 0, 0, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 * {
   box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html,
@@ -24,12 +80,23 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Nastaliq Urdu", sans-serif;
-  background: var(--hzf-bg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   color: var(--hzf-text);
+  background-color: var(--hzf-bg);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 18% 0%, var(--hzf-bg-glow-1), transparent 62%),
+    radial-gradient(ellipse 70% 50% at 88% 12%, var(--hzf-bg-glow-2), transparent 60%),
+    radial-gradient(ellipse 75% 55% at 50% 100%, var(--hzf-bg-glow-3), transparent 65%);
+  background-attachment: fixed;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Bind Dockview theme tokens directly to the HZF.TV live Theme Engine */
+/* Override flat inline root background so ambient Liquid Glass glows shine through */
+#root > div {
+  background-color: transparent !important;
+}
+
+/* ── Dockview tokens synced to Liquid Glass ── */
 .hzf-dockview {
   min-height: 0;
   width: 100%;
@@ -38,12 +105,12 @@ body,
 
 .hzf-dockview .dv-dockview,
 .hzf-dockview .dockview-theme-dark {
-  --dv-group-view-background-color: var(--hzf-surface);
-  --dv-tabs-and-actions-container-background-color: var(--hzf-surface-alt);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--hzf-surface);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--hzf-surface-alt);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--hzf-surface);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--hzf-surface-alt);
+  --dv-group-view-background-color: transparent;
+  --dv-tabs-and-actions-container-background-color: var(--hzf-surface);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--hzf-surface-alt);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--hzf-surface-alt);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-tab-divider-color: var(--hzf-border);
   --dv-tabs-container-scrollbar-color: var(--hzf-border);
   color: var(--hzf-text);
@@ -51,60 +118,147 @@ body,
   width: 100%;
 }
 
-/* Tier 1 Layout Lock: block resizing splitters visually & functionally */
 .hzf-layout-locked .dv-sash {
   pointer-events: none !important;
   cursor: default !important;
 }
-/* Tactile raised button feel & frosted glass bars */
+
+/* ── Liquid Glass Navigation Chrome (Header & Bottom Tab Bar) ── */
+header {
+  background: var(--hzf-surface) !important;
+  border-color: var(--hzf-border) !important;
+  backdrop-filter: blur(var(--hzf-glass-blur)) saturate(var(--hzf-glass-sat));
+  -webkit-backdrop-filter: blur(var(--hzf-glass-blur)) saturate(var(--hzf-glass-sat));
+  box-shadow: inset 0 -1px 0 var(--hzf-border), 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+nav {
+  background: var(--hzf-surface) !important;
+  border-color: var(--hzf-border-strong) !important;
+  backdrop-filter: blur(32px) saturate(210%);
+  -webkit-backdrop-filter: blur(32px) saturate(210%);
+  box-shadow:
+    inset 0 1px 0 var(--hzf-specular),
+    var(--hzf-shadow-glass);
+}
+
+/* ── Liquid Glass Buttons (Secondary Glass + Prominent Tinted Accent) ── */
 button {
-  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.18s ease, opacity 0.2s ease;
+  font-family: inherit;
+  border-radius: 9999px;
+  letter-spacing: -0.01em;
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.18s ease;
   -webkit-tap-highlight-color: transparent;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--hzf-shadow-btn);
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.05);
 }
 
 button:active:not(:disabled) {
-  transform: scale(0.95);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  transform: scale(0.955);
+  box-shadow: var(--hzf-shadow-btn-active);
 }
 
-header,
-nav {
-  backdrop-filter: blur(var(--hzf-glass-blur, 18px)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--hzf-glass-blur, 18px)) saturate(160%);
-}
-/* Distinct UI Personalities */
-[data-hzf-theme="apple-ios-dark"] button,
-[data-hzf-theme="apple-light"] button {
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border-radius: 999px;
-}
-
-[data-hzf-theme="samsung-one-ui"] button {
-  border-radius: 26px;
-  font-weight: 600;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+/* Upgrade active accent buttons to luminous Apple Liquid Glass Prominent pills */
+button[style*="background-color: var(--hzf-accent)"] {
+  background-image: linear-gradient(
+    180deg,
+    var(--hzf-accent-top) 0%,
+    var(--hzf-accent) 52%,
+    var(--hzf-accent-bottom) 100%
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 6px 18px var(--hzf-accent-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18) !important;
 }
 
-[data-hzf-theme="pixel-material"] button {
-  border-radius: 999px;
+/* Keep inactive bottom nav tabs clean and flat inside the glass capsule */
+nav button[style*="background-color: transparent"] {
   box-shadow: none !important;
-  backdrop-filter: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
-[data-hzf-theme="nothing-os"],
-[data-hzf-theme="nothing-os"] body,
-[data-hzf-theme="nothing-os"] #root {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 16px 16px;
+/* ── Glass Inputs & Textareas ── */
+input[type="text"],
+textarea,
+select {
+  background: var(--hzf-surface-alt) !important;
+  border-color: var(--hzf-border) !important;
+  color: var(--hzf-text) !important;
+  border-radius: var(--hzf-radius-sm) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), 0 1px 0 var(--hzf-specular-soft);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-[data-hzf-theme="nothing-os"] button {
-  border-radius: 2px !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+input[type="text"]:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--hzf-accent) !important;
+  box-shadow: 0 0 0 3px var(--hzf-accent-glow), inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* ── Elevated Glass Cards & Panels ── */
+div[style*="var(--hzf-surface-alt)"] {
+  background: var(--hzf-surface) !important;
+  border-color: var(--hzf-border) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--hzf-specular-soft),
+    0 4px 18px rgba(0, 0, 0, 0.14);
+}
+
+/* ── Apple-Style Crisp Sliders ── */
+input[type="range"] {
+  accent-color: var(--hzf-accent);
+  cursor: pointer;
+}
+
+/* ── Subtle Scrollbars ── */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--hzf-border-strong);
+  border-radius: 9999px;
+}
+
+/* ── Accessibility: honour OS Reduce Transparency & Reduce Motion ── */
+@media (prefers-reduced-transparency: reduce) {
+  header,
+  nav,
+  button,
+  div[style*="var(--hzf-surface-alt)"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--hzf-surface-solid) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
