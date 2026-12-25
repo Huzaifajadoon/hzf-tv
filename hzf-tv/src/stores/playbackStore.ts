@@ -5,10 +5,12 @@ interface PlaybackState {
   duration: number;
   isPlaying: boolean;
   fps: number;
+  playbackRate: number;
   setTime: (time: number) => void;
   setDuration: (duration: number) => void;
   togglePlay: () => void;
   setPlaying: (playing: boolean) => void;
+  setPlaybackRate: (rate: number) => void;
   stepFrame: (deltaFrames: number) => void;
 }
 
@@ -22,6 +24,7 @@ export const usePlaybackStore = create<PlaybackState>()((set, get) => ({
   duration: 15,
   isPlaying: false,
   fps: 30,
+  playbackRate: 1,
   setTime: (time) => {
     const dur = get().duration;
     const clamped = Math.max(0, Math.min(dur, time));
@@ -30,6 +33,7 @@ export const usePlaybackStore = create<PlaybackState>()((set, get) => ({
   setDuration: (duration) => set({ duration: Math.max(1, duration) }),
   togglePlay: () => set((s) => ({ isPlaying: !s.isPlaying })),
   setPlaying: (playing) => set({ isPlaying: playing }),
+  setPlaybackRate: (rate) => set({ playbackRate: Math.max(0.25, Math.min(4, rate)) }),
   stepFrame: (deltaFrames) => {
     const { currentTime, fps, duration } = get();
     const next = currentTime + deltaFrames / fps;
