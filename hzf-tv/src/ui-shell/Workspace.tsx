@@ -1,7 +1,7 @@
 import { DockviewReact, themeDark } from 'dockview-react';
 import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
-import { Captions, Clapperboard, Film, Layers, Sliders } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
+import { Captions, Clapperboard, Film, Layers, Pause, Play, Sliders } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePlaybackStore } from '../stores/playbackStore';
 import { useProjectStore } from '../stores/projectStore';
 import { buildClipPath, useTimelineStore } from '../stores/timelineStore';
@@ -84,7 +84,12 @@ function MobileMiniPreview() {
   const subtitleCues = useTimelineStore((s) => s.subtitleCues);
   const timedSubsEnabled = useTimelineStore((s) => s.timedSubsEnabled);
   const currentTime = usePlaybackStore((s) => s.currentTime);
+  const isPlaying = usePlaybackStore((s) => s.isPlaying);
+  const togglePlay = usePlaybackStore((s) => s.togglePlay);
   const setMobileTab = useUiStore((s) => s.setMobileTab);
+
+  const [size, setSize] = useState<'mini' | 'half' | 'tall'>('half');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const activeVideo = assets.find((a) => a.id === activeVideoId && !a.id.startsWith('demo-'));
   const activeImage = assets.find((a) => a.id === activeImageId);
@@ -95,21 +100,52 @@ function MobileMiniPreview() {
     : undefined;
   const subText = activeCue?.text || preview.subtitleText || '';
 
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (isPlaying) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [isPlaying]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || isPlaying) return;
+    if (Math.abs(el.currentTime - currentTime) > 0.2) {
+      try {
+        el.currentTime = currentTime;
+      } catch {
+        // ignore seek before ready
+      }
+    }
+  }, [currentTime, isPlaying]);
+
+  const heightClass =
+    size === 'mini'
+      ? 'h-20'
+      : size === 'tall'
+      ? 'h-[58vh]'
+      : preview.aspectPreset === '9:16'
+      ? 'h-[48vh]'
+      : 'h-[36vh]';
+
   return (
-    <button
-      type="button"
-      onClick={() => setMobileTab('preview')}
-      className="relative mx-3 mt-2 flex h-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border cursor-pointer"
+    <div
+      className={`relative mx-2 mt-2 flex ${heightClass} shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all`}
       style={{
         borderColor: 'var(--hzf-border)',
         backgroundColor: '#000000',
       }}
-      title="Tap to open full Monitor"
     >
-      {activeVideo?.thumbnailUrl ? (
-        <img
-          src={activeVideo.thumbnailUrl}
-          alt=""
+      {activeVideo?.objectUrl ? (
+        <video
+          ref={videoRef}
+          src={activeVideo.objectUrl}
+          playsInline
+          muted
+          preload="auto"
           className="h-full w-full"
           style={{
             objectFit: videoFit === 'cover' ? 'cover' : 'contain',
@@ -124,16 +160,22 @@ function MobileMiniPreview() {
           style={{ clipPath: buildClipPath(cropMask?.image) }}
         />
       ) : (
-        <span className="text-[10px] text-white/40">Tap to open Monitor</span>
+        <button
+          type="button"
+          onClick={() => setMobileTab('media')}
+          className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/80 cursor-pointer"
+        >
+          Import Video / Photo
+        </button>
       )}
 
       {preview.sampleText && !textTrack?.hidden && (
         <span
-          className="pointer-events-none absolute top-3 px-2 text-center text-sm font-extrabold tracking-tight text-white"
+          className="pointer-events-none absolute top-4 px-3 text-center text-base font-extrabold tracking-tight text-white"
           style={{
             mixBlendMode: preview.blendMode,
             opacity: (preview.opacity * preview.fill) / 10000,
-            textShadow: '0 2px 8px rgba(0,0,0,0.75)',
+            textShadow: '0 2px 10px rgba(0,0,0,0.8)',
           }}
         >
           {preview.sampleText}
@@ -142,23 +184,48 @@ function MobileMiniPreview() {
 
       {subText && !subTrack?.hidden && (
         <span
-          className="pointer-events-none absolute bottom-2 max-w-[90%] truncate rounded-md px-2 py-0.5 text-[10px] font-semibold text-white"
+          className="pointer-events-none absolute bottom-10 max-w-[90%] truncate rounded-lg px-2.5 py-0.5 text-xs font-semibold text-white"
           style={{
             backgroundColor: preview.glassOpacity > 0 ? `rgba(0,0,0,${preview.glassOpacity})` : 'transparent',
             backdropFilter: preview.glassBlurPx > 0 ? `blur(${preview.glassBlurPx}px)` : undefined,
             mixBlendMode: subTrack?.blendMode ?? 'normal',
             opacity: ((subTrack?.opacity ?? 100) * (subTrack?.fill ?? 100)) / 10000,
-            textShadow: preview.glassOpacity <= 0 ? '0 1px 4px rgba(0,0,0,0.9)' : undefined,
+            textShadow: preview.glassOpacity <= 0 ? '0 2px 6px rgba(0,0,0,0.9)' : undefined,
           }}
         >
           {subText}
         </span>
       )}
 
-      <span className="absolute right-2 top-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[9px] font-medium text-white/80 backdrop-blur-sm">
-        LIVE • {currentTime.toFixed(1)}s
-      </span>
-    </button>
+      {/* Play / Size Controls */}
+      <div className="absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={togglePlay}
+          className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md cursor-pointer"
+        >
+          {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+          {currentTime.toFixed(1)}s
+        </button>
+
+        <div className="flex items-center gap-1 rounded-full bg-black/70 p-0.5 text-[9px] text-white backdrop-blur-md">
+          {(['mini', 'half', 'tall'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setSize(m)}
+              className="rounded-full px-2 py-0.5 font-semibold uppercase cursor-pointer"
+              style={{
+                backgroundColor: size === m ? 'var(--hzf-accent)' : 'transparent',
+                color: '#FFFFFF',
+              }}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -256,9 +323,11 @@ export function Workspace() {
         />
       </div>
 
-      {/* Mobile: Touch-Friendly Single-Pane Workspace with Live Mini Preview & Glass Tab Bar */}
+      {/* Mobile: Touch-Friendly Single-Pane Workspace with Resizable Live Video Preview */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
-        {(mobileTab === 'inspector' || mobileTab === 'timeline') && <MobileMiniPreview />}
+        {(mobileTab === 'inspector' || mobileTab === 'transcript' || mobileTab === 'timeline') && (
+          <MobileMiniPreview />
+        )}
         <div className="min-h-0 flex-1 overflow-hidden" style={{ backgroundColor: 'var(--hzf-surface)' }}>
           {mobileTab === 'media' && <MediaPanel />}
           {mobileTab === 'preview' && <PreviewPanel />}
