@@ -245,4 +245,4 @@ export const THEME_PRESETS: ThemeTokens[] = [
   },
 ];
 
-export const DEFAULT_THEME = THEME_PRESETS[0];
+export const DEFAULT_THEME = THEME_PRESETS.find((p) => p.presetId === 'apple-ios-dark') || THEME_PRESETS[0];
