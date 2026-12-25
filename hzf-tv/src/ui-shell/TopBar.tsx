@@ -45,7 +45,7 @@ export function TopBar() {
         </div>
         <div className="flex min-w-0 flex-col">
           <div className="flex items-center gap-1.5">
-             <span className="truncate text-sm font-semibold tracking-tight">HZF.TV</span>
+              <span className="truncate text-sm font-semibold tracking-tight">Jadoon Agency</span>
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{ backgroundColor: isolated ? '#30D158' : '#FF9F0A' }}
