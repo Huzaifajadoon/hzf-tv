@@ -1,4 +1,3 @@
-```react
 import { Pause, Play, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useKeyframeStore } from '../../stores/keyframeStore';
@@ -339,4 +338,3 @@ export function SmartTimeline() {
     </div>
   );
 }
-```
