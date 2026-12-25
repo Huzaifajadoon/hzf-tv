@@ -1618,6 +1618,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                   cropLeft: evaluateKeyframeValue(keyframes, 'video', 'cropLeft', currentTime, cropMask?.video?.cropLeft ?? 0),
                   cropRight: evaluateKeyframeValue(keyframes, 'video', 'cropRight', currentTime, cropMask?.video?.cropRight ?? 0),
                 }),
+              }}
             />
           )}
           {activeImage?.objectUrl && !imageHidden && (
@@ -1727,9 +1728,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
             }
             return <div key={sh.id} style={{ ...base, width: `${s * 1.2}px`, height: `${s * 0.72}px`, borderRadius: sh.kind === 'rounded' ? '14px' : '2px', backgroundColor: sh.color }} />;
           })}
-          )}
-
-          {activeAudio && (
+            {activeAudio && (
             <div
               className="pointer-events-none absolute top-2 left-2 z-40 inline-flex max-w-[80%] items-center gap-1 rounded-full border border-white/25 bg-black/60 px-2 py-0.5 text-[9px] text-white backdrop-blur-md"
               style={{ opacity: audioMuted ? 0.5 : 1 }}
