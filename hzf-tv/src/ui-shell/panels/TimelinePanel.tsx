@@ -390,7 +390,6 @@ export function TimelinePanel() {
                       );
                     })}
                   </div>
-                ) : (
                              ) : trk.kind === 'subtitle' && subtitleCues.length > 0 ? (
                <div className="relative h-7 w-full">
                  {subtitleCues.map((cue) => {
