@@ -1,4 +1,3 @@
-```react
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -262,4 +261,3 @@ export function TimelinePanel() {
 }
 
 export default TimelinePanel;
-```
