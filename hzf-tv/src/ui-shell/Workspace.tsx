@@ -73,6 +73,7 @@ export function Workspace() {
     { id: 'layers', label: 'Layers', Icon: Layers },
   ];
 
+  // Draggable split height on mobile (25%..72%)
   const [splitPct, setSplitPct] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('hzf-tv-mobile-split'));
@@ -159,6 +160,7 @@ export function Workspace() {
           <PreviewPanel />
         </div>
 
+        {/* Draggable Split Resize Handle */}
         <div
           onPointerDown={handleSplitPointerDown}
           onPointerMove={handleSplitPointerMove}
