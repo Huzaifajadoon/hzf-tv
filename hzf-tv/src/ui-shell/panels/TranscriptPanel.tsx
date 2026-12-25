@@ -1,4 +1,4 @@
-import { Download, Lock, Minus, Pause, Play, Plus, Sparkles, Trash2, Type, Upload } from 'lucide-react';
+import { Download, Lock, Mic, MicOff, Minus, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Type, Upload, Wand2 } from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useTimelineStore } from '../../stores/timelineStore';
@@ -84,8 +84,15 @@ export function TranscriptPanel() {
   const subTrack = tracks.find((t) => t.id === 'trk-subtitle');
   const srtInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
+  const recogRef = useRef<any>(null);
+
   const [customFont, setCustomFont] = useState<string>('');
   const [activePreset, setActivePreset] = useState<string>('clean');
+  const [autoMode, setAutoMode] = useState<'mic' | 'script'>('mic');
+  const [listening, setListening] = useState<boolean>(false);
+  const [autoStatus, setAutoStatus] = useState<string>('');
+  const [scriptText, setScriptText] = useState<string>('');
+  const [wordsPerLine, setWordsPerLine] = useState<number>(4);
 
   const isLocked = (subTrack?.locked ?? false) || brandLocked;
 
@@ -98,6 +105,72 @@ export function TranscriptPanel() {
     setActivePreset(p.id);
     updateLayerPreview({ glassBlurPx: p.glassBlurPx, glassOpacity: p.glassOpacity }, `Subtitle preset: ${p.label}`);
     updateTrackBlend('trk-subtitle', { blendMode: p.blendMode, opacity: p.opacity, fill: p.fill });
+  };
+
+  const handleToggleMic = () => {
+    if (listening && recogRef.current) {
+      recogRef.current.stop();
+      setListening(false);
+      setAutoStatus('Voice capture stopped.');
+      return;
+    }
+    const w = window as any;
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setAutoStatus('Voice mic is not supported in this browser. Use Script AI or Import .SRT.');
+      return;
+    }
+    try {
+      const recog = new SpeechRec();
+      recog.continuous = true;
+      recog.interimResults = false;
+      recog.lang = 'en-US';
+      let cursor = currentTime;
+      recog.onresult = (event: any) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            const phrase = String(event.results[i][0].transcript || '').trim();
+            if (!phrase) continue;
+            const len = Math.max(1.5, Math.min(5, phrase.split(/\s+/).length * 0.45));
+            addSubtitleCue(cursor, len, phrase);
+            cursor = Math.min(duration, cursor + len);
+            setAutoStatus(`Added: "${phrase}"`);
+          }
+        }
+      };
+      recog.onerror = () => {
+        setListening(false);
+        setAutoStatus('Mic stopped — check microphone permission.');
+      };
+      recog.onend = () => setListening(false);
+      recogRef.current = recog;
+      recog.start();
+      setListening(true);
+      setTimedSubsEnabled(true);
+      setAutoStatus('Listening… speak clearly into your mic.');
+    } catch {
+      setListening(false);
+      setAutoStatus('Could not start mic.');
+    }
+  };
+
+  const handleGenerateFromScript = () => {
+    const words = scriptText.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      setAutoStatus('Paste a script first.');
+      return;
+    }
+    const chunks: string[] = [];
+    for (let i = 0; i < words.length; i += wordsPerLine) {
+      chunks.push(words.slice(i, i + wordsPerLine).join(' '));
+    }
+    const perChunk = Math.max(1, duration / chunks.length);
+    clearSubtitleCues();
+    chunks.forEach((line, idx) => {
+      addSubtitleCue(idx * perChunk, Math.max(0.8, perChunk - 0.1), line);
+    });
+    setTimedSubsEnabled(true);
+    setAutoStatus(`Created ${chunks.length} timed captions from your script!`);
   };
 
   const handleFontUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -127,6 +200,7 @@ export function TranscriptPanel() {
     for (const cue of parsed) {
       addSubtitleCue(cue.start, Math.max(0.5, cue.end - cue.start), cue.text);
     }
+    setAutoStatus(`Imported ${parsed.length} lines from .SRT`);
     e.target.value = '';
   };
 
@@ -173,13 +247,110 @@ export function TranscriptPanel() {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="font-semibold">Subtitles</h3>
-          <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
-            Free local presets, fonts & timed lines.
-          </p>
+      {/* Free Auto-Subtitle Generators */}
+      <div
+        className="flex flex-col gap-2 rounded-[var(--hzf-radius)] border p-2.5"
+        style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
+      >
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
+            <Wand2 className="h-3.5 w-3.5" style={{ color: 'var(--hzf-accent)' }} />
+            Free Auto-Subtitles
+          </span>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => setAutoMode('mic')}
+              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+              style={{
+                borderColor: autoMode === 'mic' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                backgroundColor: autoMode === 'mic' ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
+                color: autoMode === 'mic' ? '#FFFFFF' : 'var(--hzf-text)',
+              }}
+            >
+              Voice Mic
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoMode('script')}
+              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+              style={{
+                borderColor: autoMode === 'script' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                backgroundColor: autoMode === 'script' ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
+                color: autoMode === 'script' ? '#FFFFFF' : 'var(--hzf-text)',
+              }}
+            >
+              Script AI
+            </button>
+          </div>
         </div>
+
+        {autoMode === 'mic' ? (
+          <button
+            type="button"
+            disabled={isLocked}
+            onClick={handleToggleMic}
+            className="inline-flex items-center justify-center gap-1.5 rounded-[var(--hzf-radius-sm)] px-3 py-2 font-semibold cursor-pointer disabled:opacity-45"
+            style={{
+              backgroundColor: listening ? '#EF4444' : 'var(--hzf-accent)',
+              color: '#FFFFFF',
+            }}
+          >
+            {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            {listening ? 'Stop Voice Captions' : 'Start Free Voice-to-Captions'}
+          </button>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <textarea
+              rows={2}
+              value={scriptText}
+              onChange={(e) => setScriptText(e.target.value)}
+              placeholder="Paste your script or lyrics here to auto-time every line..."
+              className="rounded-[var(--hzf-radius-sm)] border px-2.5 py-1.5 text-xs"
+              style={{
+                borderColor: 'var(--hzf-border)',
+                backgroundColor: 'var(--hzf-bg)',
+                color: 'var(--hzf-text)',
+              }}
+            />
+            <div className="flex items-center gap-1.5">
+              {[3, 4, 6].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setWordsPerLine(n)}
+                  className="rounded border px-2 py-1 text-[10px] font-semibold cursor-pointer"
+                  style={{
+                    borderColor: wordsPerLine === n ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                    backgroundColor: wordsPerLine === n ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
+                    color: wordsPerLine === n ? '#FFFFFF' : 'var(--hzf-text)',
+                  }}
+                >
+                  {n} words
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={isLocked}
+                onClick={handleGenerateFromScript}
+                className="ml-auto rounded-[var(--hzf-radius-sm)] px-2.5 py-1 text-[10px] font-semibold cursor-pointer disabled:opacity-45"
+                style={{ backgroundColor: 'var(--hzf-accent)', color: '#FFFFFF' }}
+              >
+                Auto-Time Lines
+              </button>
+            </div>
+          </div>
+        )}
+
+        {autoStatus && (
+          <p className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
+            {autoStatus}
+          </p>
+        )}
+      </div>
+
+      {/* Playhead Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -194,6 +365,18 @@ export function TranscriptPanel() {
             {fmt(currentTime)} / {fmt(duration)}
           </span>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            applySubPreset(SUB_PRESETS[0]);
+            setCustomFont('');
+          }}
+          title="Reset caption style to Clean default"
+          className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-medium cursor-pointer"
+          style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)' }}
+        >
+          <RotateCcw className="h-3 w-3" /> Default Style
+        </button>
       </div>
 
       {isLocked && (
@@ -358,7 +541,7 @@ export function TranscriptPanel() {
             className="rounded-[var(--hzf-radius-sm)] border border-dashed p-3 text-center text-[11px]"
             style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)' }}
           >
-            No timed lines yet. Tap <strong>Add Line</strong> or <strong>Import .SRT</strong>.
+            No timed lines yet. Tap <strong>Voice Mic</strong>, <strong>Script AI</strong>, or <strong>Import .SRT</strong>.
           </div>
         ) : (
           subtitleCues.map((cue) => {
