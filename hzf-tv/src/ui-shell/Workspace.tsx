@@ -88,7 +88,22 @@ function MobileMiniPreview() {
   const togglePlay = usePlaybackStore((s) => s.togglePlay);
   const setMobileTab = useUiStore((s) => s.setMobileTab);
 
-  const [size, setSize] = useState<'mini' | 'half' | 'tall'>('half');
+  const [customHeight, setCustomHeight] = useState<number | null>(null);
+  const [canvasBg, setCanvasBg] = useState<string>(() => {
+    try { return localStorage.getItem('hzf-tv-canvas-bg') || '#000000'; } catch { return '#000000'; }
+  });
+  const dragStartY = useRef<number | null>(null);
+  const dragStartH = useRef<number>(220);
+
+  useEffect(() => {
+    const onBg = (e: Event) => {
+      const next = (e as CustomEvent).detail;
+      if (typeof next === 'string') setCanvasBg(next);
+    };
+    window.addEventListener('hzf-canvas-bg', onBg);
+    return () => window.removeEventListener('hzf-canvas-bg', onBg);
+  }, []);
+  const isLightCanvas = canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff';
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const activeVideo = assets.find((a) => a.id === activeVideoId && !a.id.startsWith('demo-'));
@@ -122,21 +137,41 @@ function MobileMiniPreview() {
     }
   }, [currentTime, isPlaying]);
 
-  const heightClass =
-    size === 'mini'
-      ? 'h-20'
-      : size === 'tall'
-      ? 'h-[58vh]'
-      : preview.aspectPreset === '9:16'
-      ? 'h-[48vh]'
-      : 'h-[36vh]';
+  const autoHeight =
+    preview.aspectPreset === '9:16'
+      ? 400
+      : preview.aspectPreset === '4:5'
+      ? 330
+      : preview.aspectPreset === '1:1'
+      ? 280
+      : 210;
+  const boxHeight = customHeight ?? autoHeight;
+  const isCompact = boxHeight < 125;
+
+  const onDragStart = (e: any) => {
+    dragStartY.current = e.clientY;
+    dragStartH.current = boxHeight;
+    e.currentTarget?.setPointerCapture?.(e.pointerId);
+  };
+  const onDragMove = (e: any) => {
+    if (dragStartY.current === null) return;
+    const next = Math.max(96, Math.min(560, dragStartH.current + (e.clientY - dragStartY.current)));
+    setCustomHeight(Math.round(next));
+  };
+  const onDragEnd = () => {
+    dragStartY.current = null;
+  };
 
   return (
+    <div className="mx-2 mt-2 flex shrink-0 flex-col">
     <div
-      className={`relative mx-2 mt-2 flex ${heightClass} shrink-0 items-center justify-center overflow-hidden rounded-xl border transition-all`}
+      onClick={() => setMobileTab('preview')}
+      title="Tap to edit layers directly on Monitor"
+      className="relative flex w-full shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border"
       style={{
+        height: `${boxHeight}px`,
         borderColor: 'var(--hzf-border)',
-        backgroundColor: '#000000',
+        backgroundColor: canvasBg,
       }}
     >
       {activeVideo?.objectUrl ? (
@@ -162,67 +197,73 @@ function MobileMiniPreview() {
       ) : (
         <button
           type="button"
-          onClick={() => setMobileTab('media')}
+          onClick={(e) => { e.stopPropagation(); setMobileTab('media'); }}
           className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/80 cursor-pointer"
         >
           Import Video / Photo
         </button>
       )}
-            {size !== 'mini' && preview.sampleText && !textTrack?.hidden && (
+
+      {!isCompact && preview.sampleText && !textTrack?.hidden && (
         <span
-          className="pointer-events-none absolute top-4 px-3 text-center text-base font-extrabold tracking-tight text-white"
+          className="pointer-events-none absolute top-4 px-3 text-center text-base font-extrabold tracking-tight"
           style={{
             mixBlendMode: preview.blendMode,
             opacity: (preview.opacity * preview.fill) / 10000,
-            textShadow: '0 2px 10px rgba(0,0,0,0.8)',
+            color: isLightCanvas ? '#0A0A0D' : '#FFFFFF',
+            textShadow: isLightCanvas ? 'none' : '0 2px 10px rgba(0,0,0,0.8)',
           }}
         >
           {preview.sampleText}
         </span>
       )}
-       {size !== 'mini' && subText && !subTrack?.hidden && (
+
+      {!isCompact && subText && !subTrack?.hidden && (
         <span
-          className="pointer-events-none absolute bottom-10 max-w-[90%] truncate rounded-lg px-2.5 py-0.5 text-xs font-semibold text-white"
+          className="pointer-events-none absolute bottom-10 max-w-[90%] truncate rounded-lg px-2.5 py-0.5 text-xs font-semibold"
           style={{
             backgroundColor: preview.glassOpacity > 0 ? `rgba(0,0,0,${preview.glassOpacity})` : 'transparent',
             backdropFilter: preview.glassBlurPx > 0 ? `blur(${preview.glassBlurPx}px)` : undefined,
             mixBlendMode: subTrack?.blendMode ?? 'normal',
             opacity: ((subTrack?.opacity ?? 100) * (subTrack?.fill ?? 100)) / 10000,
-            textShadow: preview.glassOpacity <= 0 ? '0 2px 6px rgba(0,0,0,0.9)' : undefined,
+            color: isLightCanvas && preview.glassOpacity <= 0 ? '#0A0A0D' : '#FFFFFF',
+            textShadow: preview.glassOpacity <= 0 ? (isLightCanvas ? 'none' : '0 2px 6px rgba(0,0,0,0.9)') : undefined,
           }}
         >
           {subText}
         </span>
       )}
 
-      {/* Play / Size Controls */}
+      {/* Play / Aspect Readout */}
       <div className="absolute right-2 bottom-2 left-2 flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={togglePlay}
+          onClick={(e) => { e.stopPropagation(); togglePlay(); }}
           className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md cursor-pointer"
         >
           {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
           {currentTime.toFixed(1)}s
         </button>
 
-        <div className="flex items-center gap-1 rounded-full bg-black/70 p-0.5 text-[9px] text-white backdrop-blur-md">
-          {(['mini', 'half', 'tall'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setSize(m)}
-              className="rounded-full px-2 py-0.5 font-semibold uppercase cursor-pointer"
-              style={{
-                backgroundColor: size === m ? 'var(--hzf-accent)' : 'transparent',
-                color: '#FFFFFF',
-              }}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
+        <span className="rounded-full bg-black/60 px-2 py-0.5 text-[9px] font-semibold text-white/85 backdrop-blur-md">
+          {preview.aspectPreset} · {Math.round(boxHeight)}px
+        </span>
       </div>
+    </div>
+    <div
+      onPointerDown={onDragStart}
+      onPointerMove={onDragMove}
+      onPointerUp={onDragEnd}
+      onPointerCancel={onDragEnd}
+      onDoubleClick={() => setCustomHeight(null)}
+      className="flex h-5 w-full cursor-ns-resize touch-none items-center justify-center"
+      title="Drag to resize preview · Double-tap to auto-fit"
+    >
+      <div
+        className="h-1 w-12 rounded-full"
+        style={{ backgroundColor: 'var(--hzf-border-strong)' }}
+      />
+    </div>
     </div>
   );
 }
@@ -321,7 +362,7 @@ export function Workspace() {
         />
       </div>
 
-      {/* Mobile: Touch-Friendly Single-Pane Workspace with Resizable Live Video Preview */}
+      {/* Mobile: Touch-Friendly Single-Pane Workspace with Auto-Fit & Drag-to-Resize Preview */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:hidden">
         {(mobileTab === 'inspector' || mobileTab === 'transcript' || mobileTab === 'timeline') && (
           <MobileMiniPreview />
@@ -349,7 +390,7 @@ export function Workspace() {
                 onClick={() => setMobileTab(id)}
                 className="flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold cursor-pointer"
                 style={{
-                  color: active ? '#FFFFFF' : 'var(--hzf-text-muted)',
+                  color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
                   backgroundColor: active ? 'var(--hzf-accent)' : 'transparent',
                   boxShadow: active ? undefined : 'none',
                 }}
