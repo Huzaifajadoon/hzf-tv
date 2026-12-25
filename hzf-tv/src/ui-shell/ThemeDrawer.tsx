@@ -1,337 +1,274 @@
-import { Download, Lock, Unlock, Upload, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Monitor, Moon, Sun, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useUiStore } from '../stores/uiStore';
-import { THEME_PRESETS } from './themePresets';
+
+export type AppearanceMode = 'auto' | 'dark' | 'light';
+
+export interface AccentOption {
+  id: string;
+  label: string;
+  swatch: string;
+  dark: string;
+  darkTop: string;
+  darkBottom: string;
+  darkInk: string;
+  light: string;
+  lightTop: string;
+  lightBottom: string;
+  lightInk: string;
+  glow: string;
+}
+
+export const ACCENT_OPTIONS: AccentOption[] = [
+  {
+    id: 'bw',
+    label: 'B&W',
+    swatch: 'linear-gradient(135deg, #ffffff 0%, #8e8e93 50%, #1c1c1e 100%)',
+    dark: '#f5f5f7',
+    darkTop: '#ffffff',
+    darkBottom: '#d8d8de',
+    darkInk: '#0a0a0d',
+    light: '#1c1c1e',
+    lightTop: '#3a3a3c',
+    lightBottom: '#0a0a0d',
+    lightInk: '#ffffff',
+    glow: 'rgba(255, 255, 255, 0.22)',
+  },
+  {
+    id: 'blue',
+    label: 'Blue',
+    swatch: '#0a84ff',
+    dark: '#0a84ff',
+    darkTop: '#389bff',
+    darkBottom: '#0066dd',
+    darkInk: '#ffffff',
+    light: '#007aff',
+    lightTop: '#3395ff',
+    lightBottom: '#0062d6',
+    lightInk: '#ffffff',
+    glow: 'rgba(10, 132, 255, 0.36)',
+  },
+  {
+    id: 'purple',
+    label: 'Purple',
+    swatch: '#bf5af2',
+    dark: '#bf5af2',
+    darkTop: '#d482ff',
+    darkBottom: '#9333ea',
+    darkInk: '#ffffff',
+    light: '#af52de',
+    lightTop: '#c772f0',
+    lightBottom: '#8932b8',
+    lightInk: '#ffffff',
+    glow: 'rgba(191, 90, 242, 0.34)',
+  },
+  {
+    id: 'pink',
+    label: 'Pink',
+    swatch: '#ff375f',
+    dark: '#ff375f',
+    darkTop: '#ff6482',
+    darkBottom: '#d70038',
+    darkInk: '#ffffff',
+    light: '#ff2d55',
+    lightTop: '#ff5c7c',
+    lightBottom: '#d61c42',
+    lightInk: '#ffffff',
+    glow: 'rgba(255, 55, 95, 0.34)',
+  },
+  {
+    id: 'red',
+    label: 'Red',
+    swatch: '#ff453a',
+    dark: '#ff453a',
+    darkTop: '#ff6961',
+    darkBottom: '#d70015',
+    darkInk: '#ffffff',
+    light: '#ff3b30',
+    lightTop: '#ff6259',
+    lightBottom: '#d70015',
+    lightInk: '#ffffff',
+    glow: 'rgba(255, 69, 58, 0.34)',
+  },
+  {
+    id: 'orange',
+    label: 'Orange',
+    swatch: '#ff9f0a',
+    dark: '#ff9f0a',
+    darkTop: '#ffb340',
+    darkBottom: '#cc7a00',
+    darkInk: '#0a0a0d',
+    light: '#ff9500',
+    lightTop: '#ffad33',
+    lightBottom: '#c97500',
+    lightInk: '#ffffff',
+    glow: 'rgba(255, 159, 10, 0.34)',
+  },
+  {
+    id: 'green',
+    label: 'Green',
+    swatch: '#30d158',
+    dark: '#30d158',
+    darkTop: '#5ee07e',
+    darkBottom: '#1ea340',
+    darkInk: '#0a0a0d',
+    light: '#28cd41',
+    lightTop: '#4cd964',
+    lightBottom: '#1ca330',
+    lightInk: '#ffffff',
+    glow: 'rgba(48, 209, 88, 0.32)',
+  },
+  {
+    id: 'teal',
+    label: 'Teal',
+    swatch: '#64d2ff',
+    dark: '#64d2ff',
+    darkTop: '#8ce0ff',
+    darkBottom: '#0ea5e9',
+    darkInk: '#0a0a0d',
+    light: '#00a6d6',
+    lightTop: '#33bef0',
+    lightBottom: '#007ea3',
+    lightInk: '#ffffff',
+    glow: 'rgba(100, 210, 255, 0.34)',
+  },
+];
 
 export function ThemeDrawer() {
   const open = useUiStore((s) => s.themeDrawerOpen);
   const setOpen = useUiStore((s) => s.setThemeDrawerOpen);
-  const theme = useUiStore((s) => s.theme);
-  const locks = useUiStore((s) => s.locks);
-  const applyThemePreset = useUiStore((s) => s.applyThemePreset);
-  const updateTheme = useUiStore((s) => s.updateTheme);
-  const toggleLock = useUiStore((s) => s.toggleLock);
-  const setThemePin = useUiStore((s) => s.setThemePin);
-  const unlockThemeWithPin = useUiStore((s) => s.unlockThemeWithPin);
-  const buildExportPreset = useUiStore((s) => s.buildExportPreset);
-  const importExportPreset = useUiStore((s) => s.importExportPreset);
 
-  const [pinInput, setPinInput] = useState('');
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [appearance, setAppearance] = useState<AppearanceMode>(() => {
+    try {
+      const saved = localStorage.getItem('hzf-appearance');
+      if (saved === 'dark' || saved === 'light' || saved === 'auto') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'auto';
+  });
+
+  const [accentId, setAccentId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('hzf-accent-id') || 'bw';
+    } catch {
+      return 'bw';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hzf-appearance', appearance);
+      localStorage.setItem('hzf-accent-id', accentId);
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(
+      new CustomEvent('hzf-theme-change', { detail: { appearance, accentId } }),
+    );
+  }, [appearance, accentId]);
 
   if (!open) return null;
 
-  const handleExport = () => {
-    const data = buildExportPreset();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `hzf-tv-workspace-${theme.presetId}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setStatusMsg('Exported workspace preset JSON.');
-  };
-
-  const handleImport = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      const parsed = JSON.parse(await file.text());
-      const res = importExportPreset(parsed);
-      setStatusMsg(res.message);
-    } catch {
-      setStatusMsg('Could not read JSON file.');
-    }
-  };
-
-  const locked = locks.themeLocked;
-
   return (
-    <aside
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l shadow-2xl"
-      style={{
-        backgroundColor: 'var(--hzf-surface)',
-        borderColor: 'var(--hzf-border)',
-        color: 'var(--hzf-text)',
-        backdropFilter: 'blur(var(--hzf-glass-blur))',
-      }}
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+      style={{ backgroundColor: 'rgba(0, 0, 0, 0.42)', backdropFilter: 'blur(8px)' }}
+      onClick={() => setOpen(false)}
     >
-      <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: 'var(--hzf-border)' }}>
-        <div>
-          <h2 className="text-sm font-bold">Theme & 4-Tier Lock Studio</h2>
-          <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
-            Customize every color, glass blur, radius, RTL & lock state
-          </p>
+      <aside
+        className="w-full max-w-sm rounded-t-[28px] border p-4 shadow-2xl sm:rounded-[28px]"
+        style={{
+          backgroundColor: 'var(--hzf-surface)',
+          borderColor: 'var(--hzf-border-strong)',
+          color: 'var(--hzf-text)',
+          backdropFilter: 'blur(32px) saturate(210%)',
+          WebkitBackdropFilter: 'blur(32px) saturate(210%)',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold tracking-tight">Appearance & Color</h2>
+            <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
+              Apple Liquid Glass · Black & White default
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close"
+            className="flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer"
+            style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="rounded p-1 hover:opacity-80 cursor-pointer"
-          aria-label="Close theme studio"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4 text-xs">
-        {/* Theme Lock + Optional PIN */}
-        <section
-          className="rounded-[var(--hzf-radius)] border p-3 space-y-2"
-          style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-semibold">UI Theme Lock</span>
-            <button
-              type="button"
-              onClick={() => {
-                if (locks.themeLocked && locks.themePin) {
-                  setStatusMsg('Enter your PIN below to unlock.');
-                  return;
-                }
-                toggleLock('themeLocked');
-              }}
-              className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium cursor-pointer"
-              style={{
-                backgroundColor: locked ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                color: locked ? '#0A0A0C' : 'var(--hzf-text)',
-              }}
-            >
-              {locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-              {locked ? 'Locked' : 'Unlocked'}
-            </button>
+        <div className="mb-4">
+          <div className="mb-1.5 text-[11px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
+            Appearance
           </div>
-          <div className="flex gap-1.5">
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={8}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder={locks.themePin ? 'Enter PIN to unlock...' : 'Optional casual PIN (e.g. 1234)'}
-              className="flex-1 rounded border px-2 py-1 outline-none"
-              style={{
-                borderColor: 'var(--hzf-border)',
-                backgroundColor: 'var(--hzf-bg)',
-                color: 'var(--hzf-text)',
-              }}
-            />
-            {locks.themePin ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const ok = unlockThemeWithPin(pinInput);
-                  setStatusMsg(ok ? 'Theme unlocked.' : 'Wrong PIN.');
-                  if (ok) setPinInput('');
-                }}
-                className="rounded px-2.5 py-1 font-semibold cursor-pointer"
-                style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
-              >
-                Unlock
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!pinInput.trim()) return;
-                  setThemePin(pinInput);
-                  setPinInput('');
-                  setStatusMsg('Theme locked with PIN (prevents accidental/shared edits).');
-                }}
-                className="rounded px-2.5 py-1 font-semibold cursor-pointer"
-                style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
-              >
-                Set PIN
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* Presets */}
-        <section className="space-y-2">
-          <div className="font-semibold">Starter Theme Presets</div>
-          <div className="grid grid-cols-2 gap-2">
-            {THEME_PRESETS.map((p) => {
-              const active = theme.presetId === p.presetId;
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              { id: 'auto', label: 'Auto', Icon: Monitor },
+              { id: 'dark', label: 'Dark', Icon: Moon },
+              { id: 'light', label: 'Light', Icon: Sun },
+            ] as const).map(({ id, label, Icon }) => {
+              const on = appearance === id;
               return (
                 <button
-                  key={p.presetId}
+                  key={id}
                   type="button"
-                  disabled={locked}
-                  onClick={() => applyThemePreset(p.presetId)}
-                  className="flex items-center gap-2 rounded-[var(--hzf-radius-sm)] border p-2 text-left transition disabled:opacity-45 cursor-pointer"
+                  onClick={() => setAppearance(id)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold cursor-pointer"
                   style={{
-                    borderColor: active ? p.accent : 'var(--hzf-border)',
-                    backgroundColor: p.surface,
-                    color: p.text,
+                    borderColor: on ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                    backgroundColor: on ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
+                    color: on ? 'var(--hzf-accent-ink)' : 'var(--hzf-text)',
                   }}
                 >
-                  <span className="h-4 w-4 shrink-0 rounded-full border border-white/20" style={{ backgroundColor: p.accent }} />
-                  <span className="truncate font-medium">{p.name}</span>
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
                 </button>
               );
             })}
           </div>
-        </section>
+        </div>
 
-        {/* Exact Hex Colors */}
-        <section className="space-y-2">
-          <div className="font-semibold">Custom Colors</div>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['bg', 'Canvas BG'],
-                ['surface', 'Panels'],
-                ['accent', 'Accent'],
-                ['accentSecondary', 'Highlight'],
-                ['playhead', 'Playhead'],
-                ['text', 'Primary Text'],
-              ] as const
-            ).map(([key, label]) => (
-              <label
-                key={key}
-                className="flex items-center justify-between rounded-[var(--hzf-radius-sm)] border px-2 py-1.5"
-                style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-bg)' }}
-              >
-                <span>{label}</span>
-                <input
-                  type="color"
-                  disabled={locked}
-                  value={theme[key]}
-                  onChange={(e) => updateTheme({ [key]: e.target.value })}
-                  className="h-5 w-7 cursor-pointer border-0 bg-transparent p-0 disabled:opacity-40"
-                />
-              </label>
-            ))}
+        <div>
+          <div className="mb-1.5 text-[11px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
+            Color Theme
           </div>
-        </section>
-
-        {/* Sliders */}
-        <section className="space-y-3">
-          <div className="font-semibold">Surface, Glass & Sizing</div>
-          <label className="block space-y-1">
-            <div className="flex justify-between">
-              <span>Corner Radius</span>
-              <span>{theme.radiusPx}px</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={24}
-              disabled={locked}
-              value={theme.radiusPx}
-              onChange={(e) => updateTheme({ radiusPx: Number(e.target.value) })}
-              className="w-full accent-[var(--hzf-accent)]"
-            />
-          </label>
-          <label className="block space-y-1">
-            <div className="flex justify-between">
-              <span>Glastic Blur</span>
-              <span>{theme.glassBlurPx}px</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={32}
-              disabled={locked}
-              value={theme.glassBlurPx}
-              onChange={(e) => updateTheme({ glassBlurPx: Number(e.target.value) })}
-              className="w-full accent-[var(--hzf-accent)]"
-            />
-          </label>
-          <label className="block space-y-1">
-            <div className="flex justify-between">
-              <span>UI Font Scale</span>
-              <span>{theme.fontScalePct}%</span>
-            </div>
-            <input
-              type="range"
-              min={85}
-              max={130}
-              disabled={locked}
-              value={theme.fontScalePct}
-              onChange={(e) => updateTheme({ fontScalePct: Number(e.target.value) })}
-              className="w-full accent-[var(--hzf-accent)]"
-            />
-          </label>
-
-          <div className="grid grid-cols-3 gap-1.5">
-            {(['compact', 'balanced', 'touch'] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                disabled={locked}
-                onClick={() => updateTheme({ density: d })}
-                className="rounded-[var(--hzf-radius-sm)] border py-1.5 capitalize disabled:opacity-40 cursor-pointer"
-                style={{
-                  borderColor: theme.density === d ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                  backgroundColor: theme.density === d ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                  color: theme.density === d ? '#0A0A0C' : 'var(--hzf-text)',
-                }}
-              >
-                {d}
-              </button>
-            ))}
+          <div className="grid grid-cols-4 gap-2">
+            {ACCENT_OPTIONS.map((opt) => {
+              const on = accentId === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setAccentId(opt.id)}
+                  className="flex flex-col items-center gap-1.5 rounded-2xl border p-2 text-[10px] font-semibold cursor-pointer"
+                  style={{
+                    borderColor: on ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                    backgroundColor: on ? 'var(--hzf-surface-alt)' : 'transparent',
+                    color: 'var(--hzf-text)',
+                  }}
+                >
+                  <span
+                    className="h-7 w-7 rounded-full border shadow-sm"
+                    style={{
+                      background: opt.swatch,
+                      borderColor: on ? 'var(--hzf-text)' : 'rgba(255,255,255,0.28)',
+                    }}
+                  />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                disabled={locked}
-                checked={theme.rtlUi}
-                onChange={(e) => updateTheme({ rtlUi: e.target.checked })}
-              />
-              RTL / Urdu Direction
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                disabled={locked}
-                checked={theme.waveformStyle === 'mirrored'}
-                onChange={(e) => updateTheme({ waveformStyle: e.target.checked ? 'mirrored' : 'bars' })}
-              />
-              Mirrored Waveforms
-            </label>
-          </div>
-        </section>
-
-        {/* Export / Import Preset JSON */}
-        <section className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--hzf-border)' }}>
-          <div className="font-semibold">Backup / Share Workspace Preset</div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleExport}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-[var(--hzf-radius-sm)] border py-1.5 font-medium cursor-pointer"
-              style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
-            >
-              <Download className="h-3.5 w-3.5" /> Export .json
-            </button>
-            <button
-              type="button"
-              disabled={locked || locks.layoutLocked}
-              onClick={() => fileRef.current?.click()}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-[var(--hzf-radius-sm)] border py-1.5 font-medium disabled:opacity-40 cursor-pointer"
-              style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
-            >
-              <Upload className="h-3.5 w-3.5" /> Import .json
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => { void handleImport(e.target.files?.[0]); e.currentTarget.value = ''; }}
-            />
-          </div>
-          {statusMsg && (
-            <p className="text-[11px]" style={{ color: 'var(--hzf-accent)' }}>
-              {statusMsg}
-            </p>
-          )}
-        </section>
-      </div>
-    </aside>
+        </div>
+      </aside>
+    </div>
   );
 }
