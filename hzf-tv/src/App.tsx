@@ -23,6 +23,7 @@ export function App() {
     root.style.setProperty('--hzf-glass-blur', `${theme.glassBlurPx}px`);
     root.style.fontSize = `${theme.fontScalePct}%`;
     root.dir = theme.rtlUi ? 'rtl' : 'ltr';
+    root.setAttribute('data-hzf-theme', theme.presetId);
   }, [theme]);
 
   return (
