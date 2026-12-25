@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { useKeyframeStore } from '../../stores/keyframeStore';
 import type { ShapeKind } from '../../stores/keyframeStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { COLOR_PRESETS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { BlendModeValue, MaskShape } from '../../types/studio';
@@ -661,6 +662,52 @@ export function InspectorPanel() {
             </div>
           </>
         )}
+        {(selected === 'video' || selected === 'image') && (
+          <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold">Color &amp; Tint</span>
+              <button
+                type="button"
+                onClick={resetColor}
+                className="hzf-glass-pill cursor-pointer px-2 py-0.5 text-[10px] font-semibold"
+              >
+                Reset
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {COLOR_PRESETS.slice(0, 8).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyColorPreset(p.id)}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-1.5 text-[9px] font-semibold ${colorGrade.presetId === p.id ? 'border-[#0A84FF] bg-[#0A84FF]/15' : 'border-white/10 bg-white/5'}`}
+                >
+                  <span className="h-4 w-full rounded-md" style={{ background: p.swatch }} />
+                  <span className="w-full truncate">{p.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <label className="flex flex-col gap-0.5 text-[10px]">
+                <span style={{ color: 'var(--hzf-text-muted)' }}>Brightness {colorGrade.exposure}%</span>
+                <input type="range" min={50} max={150} value={colorGrade.exposure} onChange={(e) => setColor({ exposure: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px]">
+                <span style={{ color: 'var(--hzf-text-muted)' }}>Contrast {colorGrade.contrast}%</span>
+                <input type="range" min={50} max={160} value={colorGrade.contrast} onChange={(e) => setColor({ contrast: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px]">
+                <span style={{ color: 'var(--hzf-text-muted)' }}>Saturation {colorGrade.saturation}%</span>
+                <input type="range" min={0} max={200} value={colorGrade.saturation} onChange={(e) => setColor({ saturation: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px]">
+                <span style={{ color: 'var(--hzf-text-muted)' }}>Tint {colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span>
+                <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
+              </label>
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   );
