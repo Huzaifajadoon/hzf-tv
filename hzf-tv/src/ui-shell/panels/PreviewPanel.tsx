@@ -316,6 +316,19 @@ export function PreviewPanel() {
   const transforms = useLayerTransformStore((s) => s.transforms);
   const setTransform = useLayerTransformStore((s) => s.setTransform);
   const resetLayer = useLayerTransformStore((s) => s.resetLayer);
+    const keyframes = useKeyframeStore((s) => s.keyframes);
+  const shapes = useKeyframeStore((s) => s.shapes);
+
+  const kfScale = (t: 'video' | 'image' | 'text' | 'subtitle') =>
+    evaluateKeyframeValue(keyframes, t, 'scale', currentTime, 100) / 100;
+  const kfX = (t: 'video' | 'image' | 'text' | 'subtitle') =>
+    evaluateKeyframeValue(keyframes, t, 'x', currentTime, 0);
+  const kfY = (t: 'video' | 'image' | 'text' | 'subtitle') =>
+    evaluateKeyframeValue(keyframes, t, 'y', currentTime, 0);
+  const kfRot = (t: 'video' | 'image' | 'text' | 'subtitle') =>
+    evaluateKeyframeValue(keyframes, t, 'rotate', currentTime, 0);
+  const kfOp = (t: 'video' | 'image' | 'text' | 'subtitle') =>
+    evaluateKeyframeValue(keyframes, t, 'opacity', currentTime, 100) / 100;
 
   useEffect(() => {
     void hydrateLocalMedia();
