@@ -318,7 +318,25 @@ export function PreviewPanel() {
   const setTransform = useLayerTransformStore((s) => s.setTransform);
   const resetLayer = useLayerTransformStore((s) => s.resetLayer);
   const colorGrade = useMediaEffectsStore((s) => s.color);
+  const audioMix = useMediaEffectsStore((s) => s.audio);
   const colorFilterCss = buildColorCssFilter(colorGrade);
+  const [captionFont, setCaptionFont] = useState<string>(() => {
+    try { return localStorage.getItem('hzf-tv-custom-font') || 'Inter'; } catch { return 'Inter'; }
+  });
+  useEffect(() => {
+    const syncFont = () => {
+      try {
+        const next = localStorage.getItem('hzf-tv-custom-font') || 'Inter';
+        setCaptionFont((prev) => (prev === next ? prev : next));
+      } catch { /* ignore */ }
+    };
+    const id = window.setInterval(syncFont, 800);
+    window.addEventListener('storage', syncFont);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('storage', syncFont);
+    };
+  }, []);
   const keyframes = useKeyframeStore((s) => s.keyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
   const updateShape = useKeyframeStore((s) => s.updateShape);
@@ -343,6 +361,21 @@ export function PreviewPanel() {
   useEffect(() => {
     void hydrateLocalMedia();
   }, [hydrateLocalMedia]);
+
+  // Apply Audio panel Volume + Fade In / Fade Out to live playback
+  useEffect(() => {
+    const baseVol = Math.max(0, Math.min(1, audioMix.volume / 100));
+    let fade = 1;
+    if (audioMix.fadeInSec > 0 && currentTime < audioMix.fadeInSec) {
+      fade = Math.min(fade, currentTime / audioMix.fadeInSec);
+    }
+    if (audioMix.fadeOutSec > 0 && duration > 0 && currentTime > duration - audioMix.fadeOutSec) {
+      fade = Math.min(fade, Math.max(0, (duration - currentTime) / audioMix.fadeOutSec));
+    }
+    const vol = Math.max(0, Math.min(1, baseVol * fade));
+    if (audioRef.current) audioRef.current.volume = vol;
+    if (videoRef.current) videoRef.current.volume = vol;
+  }, [audioMix.volume, audioMix.fadeInSec, audioMix.fadeOutSec, currentTime, duration]);
 
   const activeVideo = assets.find((a) => a.id === activeVideoId && a.objectUrl);
   const activeImage = assets.find((a) => a.id === activeImageId && a.objectUrl);
@@ -1163,6 +1196,40 @@ export function PreviewPanel() {
         const evalKf = (target: 'video' | 'image' | 'text' | 'subtitle', prop: 'x' | 'y' | 'scale' | 'rotate' | 'opacity', fb: number) =>
           evaluateKeyframeValue(liveKfs, target, prop, t, fb);
 
+        const liveColor = useMediaEffectsStore.getState().color;
+        const liveFilter = buildColorCssFilter(liveColor);
+        const applyCropClip = (cm: typeof tlState.cropMask.video | undefined, x: number, y: number, w: number, h: number) => {
+          if (!cm) return;
+          const top = Math.max(0, Math.min(45, cm.cropTop)) / 100;
+          const bottom = Math.max(0, Math.min(45, cm.cropBottom)) / 100;
+          const left = Math.max(0, Math.min(45, cm.cropLeft)) / 100;
+          const right = Math.max(0, Math.min(45, cm.cropRight)) / 100;
+          const cx0 = x + left * w;
+          const cy0 = y + top * h;
+          const cw = Math.max(4, w * (1 - left - right));
+          const ch = Math.max(4, h * (1 - top - bottom));
+          if (cm.maskShape === 'circle') {
+            ctx.beginPath();
+            ctx.ellipse(cx0 + cw / 2, cy0 + ch / 2, cw / 2, ch / 2, 0, 0, Math.PI * 2);
+            ctx.clip();
+          } else if (cm.maskShape === 'diamond') {
+            ctx.beginPath();
+            ctx.moveTo(cx0 + cw / 2, cy0);
+            ctx.lineTo(cx0 + cw, cy0 + ch / 2);
+            ctx.lineTo(cx0 + cw / 2, cy0 + ch);
+            ctx.lineTo(cx0, cy0 + ch / 2);
+            ctx.closePath();
+            ctx.clip();
+          } else if (cm.maskShape === 'rounded') {
+            drawRoundedRect(ctx, cx0, cy0, cw, ch, Math.min(cw, ch) * 0.18);
+            ctx.clip();
+          } else if (cm.maskShape === 'rect' || top > 0 || bottom > 0 || left > 0 || right > 0) {
+            ctx.beginPath();
+            ctx.rect(cx0, cy0, cw, ch);
+            ctx.clip();
+          }
+        };
+
         ctx.fillStyle = canvasBg || '#000000';
         ctx.fillRect(0, 0, W, H);
 
@@ -1188,7 +1255,10 @@ export function PreviewPanel() {
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
+          applyCropClip(tlState.cropMask?.video, -dw / 2, -dh / 2, dw, dh);
+          try { ctx.filter = liveFilter; } catch { /* ignore */ }
           ctx.drawImage(tempVideo, -dw / 2, -dh / 2, dw, dh);
+          try { ctx.filter = 'none'; } catch { /* ignore */ }
           ctx.restore();
         }
 
@@ -1212,7 +1282,10 @@ export function PreviewPanel() {
           } catch {
             ctx.globalCompositeOperation = 'source-over';
           }
+          applyCropClip(tlState.cropMask?.image, -dw / 2, -dh / 2, dw, dh);
+          try { ctx.filter = liveFilter; } catch { /* ignore */ }
           ctx.drawImage(tempImg, -dw / 2, -dh / 2, dw, dh);
+          try { ctx.filter = 'none'; } catch { /* ignore */ }
           ctx.restore();
         }
 
@@ -1288,6 +1361,16 @@ export function PreviewPanel() {
           ctx.restore();
         }
 
+        if (liveColor.vignette > 0) {
+          ctx.save();
+          const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.65);
+          vg.addColorStop(0, 'rgba(0,0,0,0)');
+          vg.addColorStop(1, `rgba(0,0,0,${Math.min(0.85, liveColor.vignette / 100).toFixed(2)})`);
+          ctx.fillStyle = vg;
+          ctx.fillRect(0, 0, W, H);
+          ctx.restore();
+        }
+
         if (!subtitleHidden) {
           const subText =
             tlState.timedSubsEnabled && tlState.subtitleCues.length > 0
@@ -1308,7 +1391,7 @@ export function PreviewPanel() {
             ctx.translate(cx, cy);
             ctx.rotate(rot);
             ctx.globalAlpha = (((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000) * (evalKf('subtitle', 'opacity', 100) / 100);
-            ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+            ctx.font = `600 ${fontSize}px "${captionFont}", system-ui, -apple-system, sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             const lines = wrapLines(ctx, subText, W * 0.78);
@@ -1515,7 +1598,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
           disabled={exportState === 'running'}
           onClick={() => void handleExportVideo()}
           className="inline-flex shrink-0 items-center gap-1 rounded-[var(--hzf-radius-sm)] px-2.5 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
+          style={{ backgroundColor: 'var(--hzf-accent)', color: '#FFFFFF' }}
         >
           <Download className="h-3 w-3" />
           Save Video
@@ -1574,7 +1657,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                   href={exportInfo.url}
                   download={exportInfo.filename}
                   className="inline-flex items-center gap-1 rounded px-2.5 py-1 text-[10px] font-bold"
-                  style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
+                  style={{ backgroundColor: 'var(--hzf-accent)', color: '#FFFFFF' }}
                 >
                   <Download className="h-3 w-3" /> Download Again
                 </a>
@@ -1766,6 +1849,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 backgroundColor: `rgba(12, 14, 20, ${preview.glassOpacity})`,
                 backdropFilter: `blur(${preview.glassBlurPx}px)`,
                 WebkitBackdropFilter: `blur(${preview.glassBlurPx}px)`,
+                fontFamily: `"${captionFont}", system-ui, sans-serif`,
                 mixBlendMode: subtitleTrack?.blendMode ?? 'normal',
                 opacity: (((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000) * kfOp('subtitle'),
               }}
@@ -2253,9 +2337,9 @@ if ((exportAbortRef.current as string) === 'cancel') {
         )}
       </div>
 
-      {/* Transport Bar */}
+      {/* Transport Bar (Desktop only — mobile uses the SmartTimeline transport bar) */}
       <div
-        className="flex shrink-0 items-center justify-between gap-2 rounded-[var(--hzf-radius-sm)] border px-3 py-1.5"
+        className="hidden shrink-0 items-center justify-between gap-2 rounded-[var(--hzf-radius-sm)] border px-3 py-1.5 md:flex"
         style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
         <div className="flex items-center gap-1">
@@ -2270,7 +2354,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
             type="button"
             onClick={handleTogglePlay}
             className="inline-flex h-7 w-7 items-center justify-center rounded-full cursor-pointer"
-            style={{ backgroundColor: 'var(--hzf-accent)', color: '#0A0A0C' }}
+            style={{ backgroundColor: 'var(--hzf-accent)', color: '#FFFFFF' }}
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[1px]" />}
           </button>
