@@ -1632,6 +1632,8 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 backgroundColor: `rgba(12, 14, 20, ${preview.glassOpacity})`,
                 backdropFilter: `blur(${preview.glassBlurPx}px)`,
                 WebkitBackdropFilter: `blur(${preview.glassBlurPx}px)`,
+                mixBlendMode: subtitleTrack?.blendMode ?? 'normal',
+                opacity: ((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000,
               }}
             >
               {shownSubtitle}
