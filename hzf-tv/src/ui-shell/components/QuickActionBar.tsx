@@ -192,6 +192,24 @@ export function QuickActionBar() {
               ))}
             </div>
             <div className="flex items-center gap-1">
+                            <button
+                type="button"
+                onClick={() => {
+                  setKfTarget(cropTarget);
+                  setKfProp('scale');
+                  addKeyframe(cropTarget, 'scale', currentTime, kfVal, kfEasing);
+                  setPanel('keyframes');
+                }}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold cursor-pointer"
+                style={{
+                  borderColor: 'var(--hzf-accent)',
+                  backgroundColor: 'var(--hzf-accent)',
+                  color: 'var(--hzf-accent-ink, #FFFFFF)',
+                }}
+                title="Add keyframe for this layer and open Keyframes"
+              >
+                <Diamond className="h-2.5 w-2.5" /> Keyframe
+              </button>
               <button
                 type="button"
                 onClick={() => resetCropMask(cropTarget)}
