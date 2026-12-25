@@ -25,70 +25,56 @@ export function TopBar() {
 
   return (
     <header
-      className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2"
+      className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3"
       style={{
-        backgroundColor: 'var(--hzf-surface)',
+        backgroundColor: 'color-mix(in srgb, var(--hzf-surface) 82%, transparent)',
         borderColor: 'var(--hzf-border)',
         color: 'var(--hzf-text)',
       }}
     >
-      {/* Left: Brand & Project Title */}
-      <div className="flex items-center gap-2.5">
+      {/* Left: Brand */}
+      <div className="flex min-w-0 items-center gap-2">
         <div
-          className="flex h-8 w-8 items-center justify-center rounded-[var(--hzf-radius-sm)] font-bold text-xs tracking-wider"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold tracking-wider shadow-sm"
           style={{
-            background: 'linear-gradient(135deg, var(--hzf-accent), var(--hzf-accent-2))',
-            color: '#0A0A0C',
+            backgroundColor: 'var(--hzf-accent)',
+            color: '#FFFFFF',
           }}
         >
           HZ
         </div>
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold tracking-tight">HZF.TV</span>
+        <div className="flex min-w-0 flex-col">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-semibold tracking-tight">HZF.TV</span>
             <span
-              className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-              style={{
-                backgroundColor: isolated
-                  ? 'color-mix(in srgb, #22C55E 20%, transparent)'
-                  : 'color-mix(in srgb, #F59E0B 20%, transparent)',
-                color: isolated ? '#22C55E' : '#F59E0B',
-              }}
-              title={
-                isolated
-                  ? 'COOP/COEP active: multi-threaded AI & stem separation unlocked'
-                  : 'COOP/COEP inactive: local dev/Cloudflare _headers unlocks full AI threads'
-              }
-            >
-              {isolated ? 'AI Ready' : 'Standard'}
-            </span>
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: isolated ? '#30D158' : '#FF9F0A' }}
+              title={isolated ? 'AI Ready' : 'Standard'}
+            />
           </div>
           <input
             value={projectName}
             onChange={(e) => setProjectName(e.target.value)}
             aria-label="Project name"
-            className="w-40 bg-transparent text-[11px] outline-none sm:w-52"
+            className="hidden w-44 bg-transparent text-[11px] outline-none sm:block"
             style={{ color: 'var(--hzf-text-muted)' }}
           />
         </div>
       </div>
 
-      {/* Center: Quick vs Studio + Undo/Redo */}
-      <div className="flex items-center gap-1.5">
+      {/* Center: Quick vs Studio (desktop) */}
+      <div className="hidden items-center gap-1.5 md:flex">
         <div
-          className="inline-flex rounded-[var(--hzf-radius-sm)] border p-0.5"
-          style={{
-            borderColor: 'var(--hzf-border)',
-            backgroundColor: 'var(--hzf-bg)',
-          }}
+          className="inline-flex rounded-full border p-0.5"
+          style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-bg)' }}
         >
           <button
             type="button"
             onClick={() => setMode('quick')}
-            className="inline-flex items-center gap-1 rounded-[calc(var(--hzf-radius-sm)-2px)] px-2.5 py-1 text-xs font-medium transition cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={{
               backgroundColor: mode === 'quick' ? 'var(--hzf-accent)' : 'transparent',
-              color: mode === 'quick' ? '#0A0A0C' : 'var(--hzf-text-muted)',
+              color: mode === 'quick' ? '#FFFFFF' : 'var(--hzf-text-muted)',
             }}
           >
             <Zap className="h-3.5 w-3.5" />
@@ -97,80 +83,79 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => setMode('studio')}
-            className="inline-flex items-center gap-1 rounded-[calc(var(--hzf-radius-sm)-2px)] px-2.5 py-1 text-xs font-medium transition cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={{
               backgroundColor: mode === 'studio' ? 'var(--hzf-accent)' : 'transparent',
-              color: mode === 'studio' ? '#0A0A0C' : 'var(--hzf-text-muted)',
+              color: mode === 'studio' ? '#FFFFFF' : 'var(--hzf-text-muted)',
             }}
           >
             <Layers className="h-3.5 w-3.5" />
             Studio
           </button>
         </div>
+      </div>
 
+      {/* Right: Compact crisp controls */}
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={undo}
           disabled={pastLen === 0}
-          title={`Undo (${pastLen} steps)`}
-          className="rounded-[var(--hzf-radius-sm)] border p-1.5 transition disabled:opacity-35 cursor-pointer"
+          title={`Undo (${pastLen})`}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
           style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
         >
-          <Undo2 className="h-3.5 w-3.5" />
+          <Undo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
         </button>
         <button
           type="button"
           onClick={redo}
           disabled={futureLen === 0}
-          title={`Redo (${futureLen} steps)`}
-          className="rounded-[var(--hzf-radius-sm)] border p-1.5 transition disabled:opacity-35 cursor-pointer"
+          title={`Redo (${futureLen})`}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
           style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
         >
-          <Redo2 className="h-3.5 w-3.5" />
+          <Redo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
         </button>
-      </div>
 
-      {/* Right: 4-Tier Lock Controls + Theme Customizer */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <LockBadge
-          label="Layout"
-          locked={locks.layoutLocked}
-          onClick={() => toggleLock('layoutLocked')}
-          title="Prevent dragging, docking, or resizing workspace panels"
-        />
-        <LockBadge
-          label="Brand"
-          locked={locks.brandLocked}
-          onClick={() => toggleLock('brandLocked')}
-          title="Freeze logo safe zone and Glastic subtitle style"
-        />
-        <button
-          type="button"
-          onClick={requestLayoutReset}
-          disabled={locks.layoutLocked}
-          title="Reset docked panels to default layout"
-          className="hidden items-center gap-1 rounded-[var(--hzf-radius-sm)] border px-2 py-1 text-xs transition disabled:opacity-35 md:inline-flex cursor-pointer"
-          style={{
-            borderColor: 'var(--hzf-border)',
-            backgroundColor: 'var(--hzf-surface-alt)',
-            color: 'var(--hzf-text-muted)',
-          }}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset
-        </button>
+        <div className="hidden items-center gap-1.5 lg:flex">
+          <LockBadge
+            label="Layout"
+            locked={locks.layoutLocked}
+            onClick={() => toggleLock('layoutLocked')}
+            title="Lock panel layout"
+          />
+          <LockBadge
+            label="Brand"
+            locked={locks.brandLocked}
+            onClick={() => toggleLock('brandLocked')}
+            title="Lock logo and subtitles"
+          />
+          <button
+            type="button"
+            onClick={requestLayoutReset}
+            disabled={locks.layoutLocked}
+            title="Reset layout"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
+            style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() => setThemeDrawerOpen(!themeDrawerOpen)}
-          className="inline-flex items-center gap-1.5 rounded-[var(--hzf-radius-sm)] px-2.5 py-1 text-xs font-semibold transition cursor-pointer"
+          title="Themes & Locks"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold cursor-pointer"
           style={{
             backgroundColor: themeDrawerOpen ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-            color: themeDrawerOpen ? '#0A0A0C' : 'var(--hzf-text)',
-            border: '1px solid var(--hzf-border)',
+            color: themeDrawerOpen ? '#FFFFFF' : 'var(--hzf-text)',
+            borderColor: themeDrawerOpen ? 'var(--hzf-accent)' : 'var(--hzf-border)',
           }}
         >
           {locks.themeLocked ? <ShieldCheck className="h-3.5 w-3.5" /> : <Palette className="h-3.5 w-3.5" />}
-          Theme & Locks
+          <span className="hidden sm:inline">Theme</span>
         </button>
       </div>
     </header>
