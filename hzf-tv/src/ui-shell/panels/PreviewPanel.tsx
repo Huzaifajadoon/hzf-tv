@@ -24,8 +24,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import {
+  DEFAULT_TRANSFORMS,
+  type LayerTransform,
+  useLayerTransformStore,
+  type VisualLayerKey,
+} from '../../stores/transformStore';
 import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
 import { buildColorCssFilter, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
 import { usePlaybackStore } from '../../stores/playbackStore';
@@ -39,14 +43,7 @@ import {
 import { useUiStore } from '../../stores/uiStore';
 import type { AspectPreset } from '../../types/studio';
 
-type VisualLayerKey = 'video' | 'image' | 'text' | 'subtitle';
 type LayerKey = VisualLayerKey | 'audio';
-
-interface LayerTransform {
-  x: number;
-  y: number;
-  scale: number;
-}
 
 interface BoxRect {
   left: number;
@@ -71,13 +68,6 @@ interface GestureState {
   startedInsideSelected: boolean;
   moved: boolean;
 }
-
-const DEFAULT_TRANSFORMS: Record<VisualLayerKey, LayerTransform> = {
-  video: { x: 0, y: 0, scale: 1 },
-  image: { x: 0, y: 0, scale: 1 },
-  text: { x: 0, y: 0, scale: 1 },
-  subtitle: { x: 0, y: 34, scale: 1 },
-};
 
 const TRACK_ID_MAP: Record<LayerKey, string> = {
   video: 'trk-video',
@@ -114,40 +104,6 @@ const VISUAL_LAYER_ORDER: VisualLayerKey[] = ['subtitle', 'text', 'image', 'vide
 function isVisualLayer(layer: LayerKey | null): layer is VisualLayerKey {
   return layer !== null && layer !== 'audio';
 }
-
-interface LayerTransformState {
-  transforms: Record<VisualLayerKey, LayerTransform>;
-  setTransform: (layer: VisualLayerKey, patch: Partial<LayerTransform>) => void;
-  resetLayer: (layer: VisualLayerKey) => void;
-}
-
-const useLayerTransformStore = create<LayerTransformState>()(
-  persist(
-    (set) => ({
-      transforms: {
-        video: { ...DEFAULT_TRANSFORMS.video },
-        image: { ...DEFAULT_TRANSFORMS.image },
-        text: { ...DEFAULT_TRANSFORMS.text },
-        subtitle: { ...DEFAULT_TRANSFORMS.subtitle },
-      },
-      setTransform: (layer, patch) =>
-        set((s) => ({
-          transforms: {
-            ...s.transforms,
-            [layer]: { ...s.transforms[layer], ...patch },
-          },
-        })),
-      resetLayer: (layer) =>
-        set((s) => ({
-          transforms: {
-            ...s.transforms,
-            [layer]: { ...DEFAULT_TRANSFORMS[layer] },
-          },
-        })),
-    }),
-    { name: 'hzf-tv-transforms-v1' }
-  )
-);
 
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -305,6 +261,12 @@ export function PreviewPanel() {
   const selectTrack = useTimelineStore((s) => s.selectTrack);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
+  const trackOrder = useTimelineStore((s) => s.trackOrder);
+  const textColor = useTimelineStore((s) => s.textColor);
+  const subColor = useTimelineStore((s) => s.subColor);
+  const captionFont = useTimelineStore((s) => s.captionFont);
+  const subAnimation = useTimelineStore((s) => s.subAnimation);
+  const textLayers = useTimelineStore((s) => s.textLayers);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
 
   const assets = useProjectStore((s) => s.assets);
@@ -320,23 +282,6 @@ export function PreviewPanel() {
   const colorGrade = useMediaEffectsStore((s) => s.color);
   const audioMix = useMediaEffectsStore((s) => s.audio);
   const colorFilterCss = buildColorCssFilter(colorGrade);
-  const [captionFont, setCaptionFont] = useState<string>(() => {
-    try { return localStorage.getItem('hzf-tv-custom-font') || 'Inter'; } catch { return 'Inter'; }
-  });
-  useEffect(() => {
-    const syncFont = () => {
-      try {
-        const next = localStorage.getItem('hzf-tv-custom-font') || 'Inter';
-        setCaptionFont((prev) => (prev === next ? prev : next));
-      } catch { /* ignore */ }
-    };
-    const id = window.setInterval(syncFont, 800);
-    window.addEventListener('storage', syncFont);
-    return () => {
-      window.clearInterval(id);
-      window.removeEventListener('storage', syncFont);
-    };
-  }, []);
   const keyframes = useKeyframeStore((s) => s.keyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
   const updateShape = useKeyframeStore((s) => s.updateShape);
@@ -347,16 +292,25 @@ export function PreviewPanel() {
   const shapeDragRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const lastTapRef = useRef<{ time: number; layer: 'text' | 'subtitle' | null }>({ time: 0, layer: null });
 
-  const kfScale = (t: 'video' | 'image' | 'text' | 'subtitle') =>
-    evaluateKeyframeValue(keyframes, t, 'scale', currentTime, 100) / 100;
-  const kfX = (t: 'video' | 'image' | 'text' | 'subtitle') =>
-    evaluateKeyframeValue(keyframes, t, 'x', currentTime, 0);
-  const kfY = (t: 'video' | 'image' | 'text' | 'subtitle') =>
-    evaluateKeyframeValue(keyframes, t, 'y', currentTime, 0);
-  const kfRot = (t: 'video' | 'image' | 'text' | 'subtitle') =>
-    evaluateKeyframeValue(keyframes, t, 'rotate', currentTime, 0);
-  const kfOp = (t: 'video' | 'image' | 'text' | 'subtitle') =>
-    evaluateKeyframeValue(keyframes, t, 'opacity', currentTime, 100) / 100;
+  const effTransform = (t: VisualLayerKey) => {
+    const base = transforms[t] ?? DEFAULT_TRANSFORMS[t];
+    const hasProp = (p: 'scale' | 'x' | 'y' | 'rotate' | 'opacity') =>
+      keyframes.some((k) => k.target === t && k.prop === p);
+    return {
+      scale: hasProp('scale') ? evaluateKeyframeValue(keyframes, t, 'scale', currentTime, base.scale * 100) / 100 : base.scale,
+      x: hasProp('x') ? evaluateKeyframeValue(keyframes, t, 'x', currentTime, base.x) : base.x,
+      y: hasProp('y') ? evaluateKeyframeValue(keyframes, t, 'y', currentTime, base.y) : base.y,
+      rotate: hasProp('rotate') ? evaluateKeyframeValue(keyframes, t, 'rotate', currentTime, base.rotate) : base.rotate,
+      opacity: hasProp('opacity') ? evaluateKeyframeValue(keyframes, t, 'opacity', currentTime, 100) / 100 : 1,
+    };
+  };
+
+  // Real z-index derived from trackOrder (index 0 = top-most / in front)
+  const getLayerZ = (key: string): number => {
+    const idx = trackOrder.indexOf(key);
+    if (idx === -1) return 10;
+    return 40 - idx * 5;
+  };
 
   useEffect(() => {
     void hydrateLocalMedia();
@@ -368,7 +322,7 @@ export function PreviewPanel() {
       if (!layer) return;
       if (layer === 'video' || layer === 'image' || layer === 'text' || layer === 'subtitle' || layer === 'audio') {
         setSelectedLayer(layer);
-        selectTrack(TRACK_ID_BY_LAYER[layer]);
+        selectTrack(TRACK_ID_MAP[layer]);
       }
     };
     window.addEventListener('hzf-select-layer', onPick);
@@ -586,13 +540,51 @@ export function PreviewPanel() {
     }
   }, [selectedLayer, activeVideo, activeImage, activeAudio]);
 
+  const applyTransformGesture = useCallback(
+    (layer: VisualLayerKey, patch: Partial<LayerTransform>) => {
+      const kfState = useKeyframeStore.getState();
+      const t = usePlaybackStore.getState().currentTime;
+      const basePatch: Partial<LayerTransform> = {};
+      if (patch.scale !== undefined) {
+        if (kfState.keyframes.some((k) => k.target === layer && k.prop === 'scale')) {
+          kfState.addKeyframe(layer, 'scale', t, Math.round(patch.scale * 100), 'easeInOut');
+        } else {
+          basePatch.scale = patch.scale;
+        }
+      }
+      if (patch.x !== undefined) {
+        if (kfState.keyframes.some((k) => k.target === layer && k.prop === 'x')) {
+          kfState.addKeyframe(layer, 'x', t, patch.x, 'easeInOut');
+        } else {
+          basePatch.x = patch.x;
+        }
+      }
+      if (patch.y !== undefined) {
+        if (kfState.keyframes.some((k) => k.target === layer && k.prop === 'y')) {
+          kfState.addKeyframe(layer, 'y', t, patch.y, 'easeInOut');
+        } else {
+          basePatch.y = patch.y;
+        }
+      }
+      if (patch.rotate !== undefined) {
+        if (kfState.keyframes.some((k) => k.target === layer && k.prop === 'rotate')) {
+          kfState.addKeyframe(layer, 'rotate', t, patch.rotate, 'easeInOut');
+        } else {
+          basePatch.rotate = patch.rotate;
+        }
+      }
+      if (Object.keys(basePatch).length > 0) setTransform(layer, basePatch);
+    },
+    [setTransform]
+  );
+
   const latestRef = useRef({
     selectedLayer,
     isLayerLocked,
     isLayerHidden,
     getRawBox,
     pickLayer,
-    setTransform,
+    setTransform: applyTransformGesture,
   });
   latestRef.current = {
     selectedLayer,
@@ -600,7 +592,7 @@ export function PreviewPanel() {
     isLayerHidden,
     getRawBox,
     pickLayer,
-    setTransform,
+    setTransform: applyTransformGesture,
   };
 
   const measureSelectionBox = useCallback(() => {
@@ -1223,8 +1215,10 @@ export function PreviewPanel() {
 
         const liveKfs = useKeyframeStore.getState().keyframes;
         const liveShapes = useKeyframeStore.getState().shapes;
+        const hasLiveKf = (target: 'video' | 'image' | 'text' | 'subtitle', prop: 'x' | 'y' | 'scale' | 'rotate' | 'opacity') =>
+          liveKfs.some((k) => k.target === target && k.prop === prop);
         const evalKf = (target: 'video' | 'image' | 'text' | 'subtitle', prop: 'x' | 'y' | 'scale' | 'rotate' | 'opacity', fb: number) =>
-          evaluateKeyframeValue(liveKfs, target, prop, t, fb);
+          hasLiveKf(target, prop) ? evaluateKeyframeValue(liveKfs, target, prop, t, fb) : fb;
 
         const liveColor = useMediaEffectsStore.getState().color;
         const liveFilter = buildColorCssFilter(liveColor);
@@ -1269,12 +1263,11 @@ export function PreviewPanel() {
             (tlState.videoFit === 'cover'
               ? Math.max(W / tempVideo.videoWidth, H / tempVideo.videoHeight)
               : Math.min(W / tempVideo.videoWidth, H / tempVideo.videoHeight)) *
-            vt.scale *
-            (evalKf('video', 'scale', 100) / 100);
+            (evalKf('video', 'scale', vt.scale * 100) / 100);
           const dw = tempVideo.videoWidth * vScale;
           const dh = tempVideo.videoHeight * vScale;
-          const cx = W * (0.5 + (vt.x + evalKf('video', 'x', 0)) / 100);
-          const cy = H * (0.5 + (vt.y + evalKf('video', 'y', 0)) / 100);
+          const cx = W * (0.5 + evalKf('video', 'x', vt.x) / 100);
+          const cy = H * (0.5 + evalKf('video', 'y', vt.y) / 100);
           const rot = (evalKf('video', 'rotate', 0) * Math.PI) / 180;
           ctx.save();
           ctx.translate(cx, cy);
@@ -1296,12 +1289,11 @@ export function PreviewPanel() {
           const it = tState.image;
           const iScale =
             Math.min(W / tempImg.naturalWidth, H / tempImg.naturalHeight) *
-            it.scale *
-            (evalKf('image', 'scale', 100) / 100);
+            (evalKf('image', 'scale', it.scale * 100) / 100);
           const dw = tempImg.naturalWidth * iScale;
           const dh = tempImg.naturalHeight * iScale;
-          const cx = W * (0.5 + (it.x + evalKf('image', 'x', 0)) / 100);
-          const cy = H * (0.5 + (it.y + evalKf('image', 'y', 0)) / 100);
+          const cx = W * (0.5 + evalKf('image', 'x', it.x) / 100);
+          const cy = H * (0.5 + evalKf('image', 'y', it.y) / 100);
           const rot = (evalKf('image', 'rotate', 0) * Math.PI) / 180;
           ctx.save();
           ctx.translate(cx, cy);
@@ -1321,11 +1313,11 @@ export function PreviewPanel() {
 
         if (!textHidden) {
           const tt = tState.text;
-          const cx = W * (0.5 + (tt.x + evalKf('text', 'x', 0)) / 100);
-          const cy = H * (0.5 + (tt.y + evalKf('text', 'y', 0)) / 100);
+          const cx = W * (0.5 + evalKf('text', 'x', tt.x) / 100);
+          const cy = H * (0.5 + evalKf('text', 'y', tt.y) / 100);
           const rot = (evalKf('text', 'rotate', 0) * Math.PI) / 180;
           const fontSize = Math.round(
-            W * (preview.aspectPreset === '9:16' ? 0.088 : 0.072) * tt.scale * (evalKf('text', 'scale', 100) / 100)
+            W * (preview.aspectPreset === '9:16' ? 0.088 : 0.072) * (evalKf('text', 'scale', tt.scale * 100) / 100)
           );
           const isLightBg = canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff';
           ctx.save();
@@ -1334,7 +1326,7 @@ export function PreviewPanel() {
           ctx.font = `900 ${fontSize}px system-ui, -apple-system, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = isLightBg ? '#0A0A0D' : '#FFFFFF';
+          ctx.fillStyle = tlState.textColor || (isLightBg ? '#0A0A0D' : '#FFFFFF');
           ctx.shadowColor = isLightBg ? 'transparent' : 'rgba(0,0,0,0.45)';
           ctx.shadowBlur = isLightBg ? 0 : 18;
           ctx.globalAlpha = (preview.opacity / 100) * (preview.fill / 100) * (evalKf('text', 'opacity', 100) / 100);
@@ -1408,13 +1400,13 @@ export function PreviewPanel() {
               : preview.subtitleText;
           if (subText) {
             const st = tState.subtitle;
-            const cx = W * (0.5 + (st.x + evalKf('subtitle', 'x', 0)) / 100);
-            const cy = H * (0.5 + (st.y + evalKf('subtitle', 'y', 0)) / 100);
+            const cx = W * (0.5 + evalKf('subtitle', 'x', st.x) / 100);
+            const cy = H * (0.5 + evalKf('subtitle', 'y', st.y) / 100);
             const rot = (evalKf('subtitle', 'rotate', 0) * Math.PI) / 180;
             const fontSize = Math.max(
               16,
               Math.round(
-                W * (preview.aspectPreset === '9:16' ? 0.036 : 0.028) * st.scale * (evalKf('subtitle', 'scale', 100) / 100)
+                W * (preview.aspectPreset === '9:16' ? 0.036 : 0.028) * (evalKf('subtitle', 'scale', st.scale * 100) / 100)
               )
             );
             ctx.save();
@@ -1437,7 +1429,7 @@ export function PreviewPanel() {
             ctx.lineWidth = 2;
             ctx.strokeStyle = brandLocked ? '#D4AF5A' : 'rgba(255,255,255,0.28)';
             ctx.stroke();
-            ctx.fillStyle = '#FFFFFF';
+            ctx.fillStyle = tlState.subColor || '#FFFFFF';
             lines.forEach((line, idx) => {
               const y = -((lines.length - 1) * lineH) / 2 + idx * lineH;
               ctx.fillText(line, 0, y);
@@ -1556,7 +1548,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
   };
 
   const currentIsVisual = isVisualLayer(selectedLayer);
-  const currentTransform = currentIsVisual ? transforms[selectedLayer] : null;
+  const currentTransform = currentIsVisual ? effTransform(selectedLayer) : null;
   const currentLocked = isLayerLocked(selectedLayer);
   const currentHidden =
     selectedLayer === 'video'
@@ -1575,10 +1567,26 @@ if ((exportAbortRef.current as string) === 'cancel') {
     (selectedLayer === 'audio' && Boolean(activeAudio));
   const canDelete = canDeleteMedia || ((selectedLayer === 'text' || selectedLayer === 'subtitle') && !currentHidden);
 
-  const videoT = transforms.video;
-  const imageT = transforms.image;
-  const textT = transforms.text;
-  const subtitleT = transforms.subtitle;
+  const videoT = effTransform('video');
+  const imageT = effTransform('image');
+  const textT = effTransform('text');
+  const subtitleT = effTransform('subtitle');
+
+  // Compute live subtitle entry animation progress (0..1 over first 0.35s of cue)
+  const subAnimProgress = (() => {
+    if (subAnimation === 'none') return 1;
+    const start = activeCue ? activeCue.start : 0;
+    const dt = Math.max(0, currentTime - start);
+    return Math.min(1, dt / 0.35);
+  })();
+  const subAnimScale =
+    subAnimation === 'pop'
+      ? 0.72 + 0.28 * Math.sin(subAnimProgress * (Math.PI / 2) * 1.15)
+      : subAnimation === 'zoomIn'
+      ? 0.8 + 0.2 * subAnimProgress
+      : 1;
+  const subAnimOffsetY = subAnimation === 'slideUp' ? (1 - subAnimProgress) * 18 : 0;
+  const subAnimOpacity = subAnimation === 'fade' ? subAnimProgress : 1;
   const layerButtons: LayerKey[] = activeAudio
     ? ['video', 'image', 'text', 'subtitle', 'audio']
     : ['video', 'image', 'text', 'subtitle'];
@@ -1926,16 +1934,17 @@ if ((exportAbortRef.current as string) === 'cancel') {
                   audioRef.current.play().catch(() => {});
                 }
               }}
-              className={`pointer-events-none absolute z-0 h-full w-full select-none ${
+              className={`pointer-events-none absolute h-full w-full select-none ${
                 videoFit === 'cover' ? 'object-cover' : 'object-contain'
               }`}
               style={{
-                left: `${50 + videoT.x + kfX('video')}%`,
-                top: `${50 + videoT.y + kfY('video')}%`,
-                transform: `translate(-50%, -50%) scale(${videoT.scale * kfScale('video')}) rotate(${kfRot('video')}deg)`,
+                zIndex: getLayerZ('video'),
+                left: `${50 + videoT.x}%`,
+                top: `${50 + videoT.y}%`,
+                transform: `translate(-50%, -50%) scale(${videoT.scale}) rotate(${videoT.rotate}deg)`,
                 filter: colorFilterCss,
                 mixBlendMode: videoTrack?.blendMode ?? 'normal',
-                opacity: videoHidden ? 0 : (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * kfOp('video'),
+                opacity: videoHidden ? 0 : (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * videoT.opacity,
                 clipPath: buildClipPath({
                   maskShape: cropMask?.video?.maskShape ?? 'none',
                   cropTop: evaluateKeyframeValue(keyframes, 'video', 'cropTop', currentTime, cropMask?.video?.cropTop ?? 0),
@@ -1953,14 +1962,15 @@ if ((exportAbortRef.current as string) === 'cancel') {
               alt={activeImage.name}
               draggable={false}
               onLoad={measureSelectionBox}
-              className="pointer-events-none absolute z-10 h-auto max-h-full w-auto max-w-full select-none object-contain"
+              className="pointer-events-none absolute h-auto max-h-full w-auto max-w-full select-none object-contain"
               style={{
-                left: `${50 + imageT.x + kfX('image')}%`,
-                top: `${50 + imageT.y + kfY('image')}%`,
-                transform: `translate(-50%, -50%) scale(${imageT.scale * kfScale('image')}) rotate(${kfRot('image')}deg)`,
+                zIndex: getLayerZ('image'),
+                left: `${50 + imageT.x}%`,
+                top: `${50 + imageT.y}%`,
+                transform: `translate(-50%, -50%) scale(${imageT.scale}) rotate(${imageT.rotate}deg)`,
                 filter: colorFilterCss,
                 mixBlendMode: imageTrack?.blendMode ?? 'normal',
-                opacity: (((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000) * kfOp('image'),
+                opacity: (((imageTrack?.opacity ?? 100) * (imageTrack?.fill ?? 100)) / 10000) * imageT.opacity,
                 clipPath: buildClipPath({
                   maskShape: cropMask?.image?.maskShape ?? 'none',
                   cropTop: evaluateKeyframeValue(keyframes, 'image', 'cropTop', currentTime, cropMask?.image?.cropTop ?? 0),
@@ -1976,41 +1986,67 @@ if ((exportAbortRef.current as string) === 'cancel') {
           {!textHidden && (
             <div
               ref={textRef}
-              className="pointer-events-none absolute z-20 w-max max-w-[92%] select-none px-1.5 py-0.5 text-center font-black tracking-tight text-white"
+              className="pointer-events-none absolute w-max max-w-[92%] select-none px-1.5 py-0.5 text-center font-black tracking-tight"
               style={{
-                left: `${50 + textT.x + kfX('text')}%`,
-                top: `${50 + textT.y + kfY('text')}%`,
-                transform: `translate(-50%, -50%) scale(${textT.scale * kfScale('text')}) rotate(${kfRot('text')}deg)`,
+                zIndex: getLayerZ('text'),
+                left: `${50 + textT.x}%`,
+                top: `${50 + textT.y}%`,
+                transform: `translate(-50%, -50%) scale(${textT.scale}) rotate(${textT.rotate}deg)`,
                 fontSize:
                   preview.aspectPreset === '9:16'
                     ? 'clamp(1.2rem, 4.5vw, 1.9rem)'
                     : 'clamp(1.6rem, 5vw, 3rem)',
+                fontFamily: `"${captionFont}", system-ui, sans-serif`,
                 mixBlendMode: preview.blendMode,
-                opacity: (preview.opacity / 100) * (preview.fill / 100) * kfOp('text'),
-                color: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? '#0A0A0D' : '#FFFFFF',
-                textShadow: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? 'none' : '0 2px 20px rgba(0,0,0,0.45)',
+                opacity: (preview.opacity / 100) * (preview.fill / 100) * textT.opacity,
+                color: textColor || '#FFFFFF',
+                textShadow: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? 'none' : '0 2px 16px rgba(0,0,0,0.55)',
               }}
             >
               {preview.sampleText || 'TITLE TEXT'}
             </div>
           )}
 
+          {/* Additional Custom Text Layers */}
+          {!textHidden && textLayers.filter((tl) => !tl.hidden).map((tl) => (
+            <div
+              key={tl.id}
+              className="pointer-events-none absolute w-max max-w-[90%] select-none px-1.5 py-0.5 text-center font-bold tracking-tight"
+              style={{
+                zIndex: getLayerZ('text') + 1,
+                left: `${50 + tl.x}%`,
+                top: `${50 + tl.y}%`,
+                transform: `translate(-50%, -50%) scale(${tl.sizePct / 100})`,
+                fontSize: preview.aspectPreset === '9:16' ? 'clamp(1rem, 3.8vw, 1.6rem)' : 'clamp(1.2rem, 3.8vw, 2.2rem)',
+                fontFamily: `"${tl.font || captionFont}", system-ui, sans-serif`,
+                color: tl.color || '#FFFFFF',
+                opacity: Math.max(0, Math.min(1, tl.opacity / 100)),
+                textShadow: '0 2px 12px rgba(0,0,0,0.5)',
+              }}
+            >
+              {tl.text}
+            </div>
+          ))}
+
           {!subtitleHidden && shownSubtitle && (
             <div
               ref={subtitleRef}
-              className="pointer-events-none absolute z-30 w-max max-w-[88%] select-none rounded-xl border px-3 py-1.5 text-center text-[11px] font-medium text-white shadow-lg sm:text-sm"
+              className="pointer-events-none absolute w-max max-w-[88%] select-none rounded-xl border px-3 py-1.5 text-center text-[11px] font-semibold shadow-lg sm:text-sm"
               style={{
-                left: `${50 + subtitleT.x + kfX('subtitle')}%`,
-                top: `${50 + subtitleT.y + kfY('subtitle')}%`,
-                transform: `translate(-50%, -50%) scale(${subtitleT.scale * kfScale('subtitle')}) rotate(${kfRot('subtitle')}deg)`,
-                borderColor: brandLocked ? 'var(--hzf-accent)' : preview.glassOpacity <= 0 ? 'transparent' : 'rgba(255,255,255,0.28)',
+                zIndex: getLayerZ('subtitle'),
+                left: `${50 + subtitleT.x}%`,
+                top: `${50 + subtitleT.y}%`,
+                transform: `translate(-50%, -50%) translateY(${subAnimOffsetY}px) scale(${subtitleT.scale * subAnimScale}) rotate(${subtitleT.rotate}deg)`,
+                color: subColor || '#FFFFFF',
+                borderColor: brandLocked ? 'var(--hzf-accent)' : preview.glassOpacity <= 0 ? 'transparent' : 'rgba(255,255,255,0.22)',
                 boxShadow: preview.glassOpacity <= 0 ? 'none' : undefined,
                 backgroundColor: `rgba(12, 14, 20, ${preview.glassOpacity})`,
-                backdropFilter: `blur(${preview.glassBlurPx}px)`,
-                WebkitBackdropFilter: `blur(${preview.glassBlurPx}px)`,
+                backdropFilter: preview.glassBlurPx > 0 ? `blur(${preview.glassBlurPx}px)` : undefined,
+                WebkitBackdropFilter: preview.glassBlurPx > 0 ? `blur(${preview.glassBlurPx}px)` : undefined,
                 fontFamily: `"${captionFont}", system-ui, sans-serif`,
                 mixBlendMode: subtitleTrack?.blendMode ?? 'normal',
-                opacity: (((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000) * kfOp('subtitle'),
+                opacity: (((subtitleTrack?.opacity ?? 100) * (subtitleTrack?.fill ?? 100)) / 10000) * subtitleT.opacity * subAnimOpacity,
+                textShadow: preview.glassOpacity <= 0.1 ? '0 2px 10px rgba(0,0,0,0.75)' : 'none',
               }}
             >
               {shownSubtitle}
@@ -2037,7 +2073,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
               pointerEvents: 'auto',
               touchAction: 'none',
               cursor: 'move',
-              zIndex: isSel ? 49 : 48,
+              zIndex: isSel ? 49 : getLayerZ('shapes'),
               outline: isSel ? '2px solid var(--hzf-accent)' : 'none',
               outlineOffset: '3px',
             };
@@ -2100,9 +2136,10 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
           {colorGrade.vignette > 0 && (
             <div
-              className="pointer-events-none absolute inset-0 z-[35]"
+              className="pointer-events-none absolute inset-0"
               style={{
-                background: `radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,${Math.min(0.85, colorGrade.vignette / 100).toFixed(2)}) 100%)`,
+                zIndex: Math.max(getLayerZ('video'), getLayerZ('image')) + 1,
+                background: `radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,${Math.min(0.65, colorGrade.vignette / 100).toFixed(2)}) 100%)`,
               }}
             />
           )}
@@ -2417,7 +2454,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
             <button
               type="button"
               disabled={currentLocked}
-              onClick={() => resetLayer(selectedLayer)}
+              onClick={() => { resetLayer(selectedLayer); useKeyframeStore.getState().clearKeyframes(selectedLayer); }}
               className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium cursor-pointer disabled:opacity-40"
               style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)', backgroundColor: 'var(--hzf-bg)' }}
             >
@@ -2454,7 +2491,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 <button
                   type="button"
                   onClick={() =>
-                    setTransform(selectedLayer, {
+                    applyTransformGesture(selectedLayer, {
                       scale: Math.round(clamp(currentTransform.scale - 0.1, 0.25, 3.5) * 100) / 100,
                     })
                   }
@@ -2469,13 +2506,13 @@ if ((exportAbortRef.current as string) === 'cancel') {
                   max={3.5}
                   step={0.05}
                   value={currentTransform.scale}
-                  onChange={(e) => setTransform(selectedLayer, { scale: Number(e.target.value) })}
+                  onChange={(e) => applyTransformGesture(selectedLayer, { scale: Number(e.target.value) })}
                   className="flex-1 accent-[var(--hzf-accent)]"
                 />
                 <button
                   type="button"
                   onClick={() =>
-                    setTransform(selectedLayer, {
+                    applyTransformGesture(selectedLayer, {
                       scale: Math.round(clamp(currentTransform.scale + 0.1, 0.25, 3.5) * 100) / 100,
                     })
                   }
