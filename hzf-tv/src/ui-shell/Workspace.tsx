@@ -12,6 +12,7 @@ import { MediaPanel } from './panels/MediaPanel';
 import { PreviewPanel } from './panels/PreviewPanel';
 import { TimelinePanel } from './panels/TimelinePanel';
 import { TranscriptPanel } from './panels/TranscriptPanel';
+import { QuickActionBar } from './components/QuickActionBar';
 
 const PANEL_COMPONENTS: Record<string, any> = {
   media: () => <MediaPanel />,
@@ -374,6 +375,7 @@ export function Workspace() {
           {mobileTab === 'transcript' && <TranscriptPanel />}
           {mobileTab === 'timeline' && <TimelinePanel />}
         </div>
+                <QuickActionBar />
         <nav
           className="grid shrink-0 grid-cols-5 gap-1 border-t px-2 py-1.5"
           style={{
