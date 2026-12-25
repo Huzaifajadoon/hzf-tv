@@ -492,6 +492,20 @@ export const useTimelineStore = create<TimelineState>()(
     }),
     {
       name: 'hzf-tv-timeline-v3',
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        const clean = (cm?: CropMaskState): CropMaskState => {
+          if (!cm) return { ...DEFAULT_CROP_MASK };
+          if (cm.cropTop >= 44 && cm.cropBottom >= 44 && cm.cropLeft >= 44 && cm.cropRight >= 44) {
+            return { ...DEFAULT_CROP_MASK };
+          }
+          return cm;
+        };
+        state.cropMask = {
+          video: clean(state.cropMask?.video),
+          image: clean(state.cropMask?.image),
+        };
+      },
       partialize: (state) => ({
         tracks: state.tracks,
         selectedTrackId: state.selectedTrackId,
