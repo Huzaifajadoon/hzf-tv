@@ -38,14 +38,14 @@ export function TopBar() {
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold tracking-wider shadow-sm"
           style={{
             backgroundColor: 'var(--hzf-accent)',
-            color: '#FFFFFF',
+            color: 'var(--hzf-accent-ink, #FFFFFF)',
           }}
         >
           HZ
         </div>
         <div className="flex min-w-0 flex-col">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-semibold tracking-tight">HZF.TV</span>
+            <span className="truncate text-sm font-semibold tracking-tight">[invalid URL]</span>
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{ backgroundColor: isolated ? '#30D158' : '#FF9F0A' }}
@@ -74,7 +74,7 @@ export function TopBar() {
             className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={{
               backgroundColor: mode === 'quick' ? 'var(--hzf-accent)' : 'transparent',
-              color: mode === 'quick' ? '#FFFFFF' : 'var(--hzf-text-muted)',
+              color: mode === 'quick' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
             }}
           >
             <Zap className="h-3.5 w-3.5" />
@@ -86,7 +86,7 @@ export function TopBar() {
             className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer"
             style={{
               backgroundColor: mode === 'studio' ? 'var(--hzf-accent)' : 'transparent',
-              color: mode === 'studio' ? '#FFFFFF' : 'var(--hzf-text-muted)',
+              color: mode === 'studio' ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text-muted)',
             }}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -150,7 +150,7 @@ export function TopBar() {
           className="inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold cursor-pointer"
           style={{
             backgroundColor: themeDrawerOpen ? 'var(--hzf-accent)' : 'var(--hzf-surface-alt)',
-            color: themeDrawerOpen ? '#FFFFFF' : 'var(--hzf-text)',
+            color: themeDrawerOpen ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
             borderColor: themeDrawerOpen ? 'var(--hzf-accent)' : 'var(--hzf-border)',
           }}
         >
