@@ -1,6 +1,7 @@
-import { Download, Lock, Mic, MicOff, Minus, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Type, Upload, Wand2 } from 'lucide-react';
+import { Cpu, Download, Lock, Mic, MicOff, Minus, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Type, Upload, Wand2 } from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { usePlaybackStore } from '../../stores/playbackStore';
+import { useProjectStore } from '../../stores/projectStore';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { BlendModeValue } from '../../types/studio';
@@ -41,6 +42,32 @@ function parseSrt(content: string): { start: number; end: number; text: string }
   return out;
 }
 
+async function decodeTo16kMono(url: string): Promise<Float32Array> {
+  const res = await fetch(url);
+  const buf = await res.arrayBuffer();
+  const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+  const ctx = new AudioCtx();
+  const decoded = await ctx.decodeAudioData(buf);
+  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start(0);
+  const rendered = await offline.startRendering();
+  try {
+    await ctx.close();
+  } catch {
+    // ignore close errors
+  }
+  return rendered.getChannelData(0);
+}
+
+const WHISPER_MODELS = [
+  { id: 'onnx-community/whisper-tiny.en', label: 'Tiny (Fast)', note: '~40 MB' },
+  { id: 'onnx-community/whisper-base.en', label: 'Base (Balanced)', note: '~75 MB' },
+  { id: 'onnx-community/whisper-small.en', label: 'Small (Accurate)', note: '~240 MB' },
+];
+
 interface SubPreset {
   id: string;
   label: string;
@@ -68,6 +95,10 @@ export function TranscriptPanel() {
   const togglePlay = usePlaybackStore((s) => s.togglePlay);
   const setTime = usePlaybackStore((s) => s.setTime);
 
+  const assets = useProjectStore((s) => s.assets);
+  const activeVideoId = useProjectStore((s) => s.activeVideoId);
+  const activeAudioId = useProjectStore((s) => s.activeAudioId);
+
   const preview = useTimelineStore((s) => s.layerPreview);
   const tracks = useTimelineStore((s) => s.tracks);
   const subtitleCues = useTimelineStore((s) => s.subtitleCues);
@@ -81,6 +112,10 @@ export function TranscriptPanel() {
   const setTimedSubsEnabled = useTimelineStore((s) => s.setTimedSubsEnabled);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
 
+  const activeVideo = assets.find((a) => a.id === activeVideoId && !a.id.startsWith('demo-'));
+  const activeAudio = assets.find((a) => a.id === activeAudioId);
+  const mediaUrl = activeAudio?.objectUrl || activeVideo?.objectUrl || '';
+
   const subTrack = tracks.find((t) => t.id === 'trk-subtitle');
   const srtInputRef = useRef<HTMLInputElement | null>(null);
   const fontInputRef = useRef<HTMLInputElement | null>(null);
@@ -88,7 +123,9 @@ export function TranscriptPanel() {
 
   const [customFont, setCustomFont] = useState<string>('');
   const [activePreset, setActivePreset] = useState<string>('clean');
-  const [autoMode, setAutoMode] = useState<'mic' | 'script'>('mic');
+  const [autoMode, setAutoMode] = useState<'ai' | 'mic' | 'script'>('ai');
+  const [whisperModel, setWhisperModel] = useState<string>(WHISPER_MODELS[0].id);
+  const [aiBusy, setAiBusy] = useState<boolean>(false);
   const [listening, setListening] = useState<boolean>(false);
   const [autoStatus, setAutoStatus] = useState<string>('');
   const [scriptText, setScriptText] = useState<string>('');
@@ -107,6 +144,55 @@ export function TranscriptPanel() {
     updateTrackBlend('trk-subtitle', { blendMode: p.blendMode, opacity: p.opacity, fill: p.fill });
   };
 
+  const handleTranscribeVideo = async () => {
+    if (!mediaUrl) {
+      setAutoStatus('Import a video or audio clip in Media first.');
+      return;
+    }
+    setAiBusy(true);
+    setAutoStatus('Loading free Whisper AI model in browser…');
+    try {
+      const dynamicImport = new Function('u', 'return import(u)');
+      const mod: any = await dynamicImport('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3');
+      const transcriber = await mod.pipeline('automatic-speech-recognition', whisperModel, {
+        progress_callback: (info: any) => {
+          if (info?.status === 'progress' && typeof info.progress === 'number') {
+            setAutoStatus(`Downloading model… ${Math.round(info.progress)}%`);
+          }
+        },
+      });
+      setAutoStatus('Reading audio track from your video…');
+      const pcm = await decodeTo16kMono(mediaUrl);
+      setAutoStatus('Transcribing speech into timed captions…');
+      const out: any = await transcriber(pcm, { chunk_length_s: 20, stride_length_s: 4, return_timestamps: true });
+      const chunks: any[] = Array.isArray(out?.chunks) ? out.chunks : [];
+      if (chunks.length > 0) {
+        clearSubtitleCues();
+        for (const ch of chunks) {
+          const text = String(ch?.text || '').trim();
+          if (!text) continue;
+          const start = Number(ch?.timestamp?.[0] ?? 0);
+          const endRaw = ch?.timestamp?.[1];
+          const end = typeof endRaw === 'number' && endRaw > start ? endRaw : start + 2.5;
+          addSubtitleCue(start, Math.max(0.5, end - start), text);
+        }
+        setTimedSubsEnabled(true);
+        setAutoStatus(`Done! Added ${chunks.length} AI captions directly to your timeline.`);
+      } else if (out?.text) {
+        clearSubtitleCues();
+        addSubtitleCue(0, Math.max(2, duration), String(out.text).trim());
+        setTimedSubsEnabled(true);
+        setAutoStatus('Done! Added transcript to timeline.');
+      } else {
+        setAutoStatus('No clear speech detected in this clip.');
+      }
+    } catch (err: any) {
+      setAutoStatus(`AI error: ${err?.message || 'Try Tiny model or Voice Mic.'}`);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   const handleToggleMic = () => {
     if (listening && recogRef.current) {
       recogRef.current.stop();
@@ -117,7 +203,7 @@ export function TranscriptPanel() {
     const w = window as any;
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setAutoStatus('Voice mic is not supported in this browser. Use Script AI or Import .SRT.');
+      setAutoStatus('Voice mic is not supported in this browser. Use AI Video or Script AI.');
       return;
     }
     try {
@@ -220,9 +306,9 @@ export function TranscriptPanel() {
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3 text-xs">
-      {/* Live Mini Preview */}
+      {/* Desktop-only mini preview (mobile already has the resizable top player) */}
       <div
-        className="relative flex h-20 w-full shrink-0 items-center justify-center overflow-hidden rounded-[var(--hzf-radius)] border px-3"
+        className="relative hidden h-20 w-full shrink-0 items-center justify-center overflow-hidden rounded-[var(--hzf-radius)] border px-3 md:flex"
         style={{
           borderColor: 'var(--hzf-border)',
           background: 'linear-gradient(135deg, #111318 0%, #242938 100%)',
@@ -242,9 +328,6 @@ export function TranscriptPanel() {
         >
           {liveText}
         </span>
-        <span className="absolute right-2 top-1.5 rounded bg-black/50 px-1.5 py-0.5 text-[9px] text-white/70">
-          LIVE
-        </span>
       </div>
 
       {/* Free Auto-Subtitle Generators */}
@@ -252,40 +335,67 @@ export function TranscriptPanel() {
         className="flex flex-col gap-2 rounded-[var(--hzf-radius)] border p-2.5"
         style={{ borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
             <Wand2 className="h-3.5 w-3.5" style={{ color: 'var(--hzf-accent)' }} />
-            Free Auto-Subtitles
+            Auto-Subtitles ($0 Free)
           </span>
           <div className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => setAutoMode('mic')}
-              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-              style={{
-                borderColor: autoMode === 'mic' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                backgroundColor: autoMode === 'mic' ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
-                color: autoMode === 'mic' ? '#FFFFFF' : 'var(--hzf-text)',
-              }}
-            >
-              Voice Mic
-            </button>
-            <button
-              type="button"
-              onClick={() => setAutoMode('script')}
-              className="rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-              style={{
-                borderColor: autoMode === 'script' ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                backgroundColor: autoMode === 'script' ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
-                color: autoMode === 'script' ? '#FFFFFF' : 'var(--hzf-text)',
-              }}
-            >
-              Script AI
-            </button>
+            {([
+              { id: 'ai', label: 'Video AI' },
+              { id: 'mic', label: 'Mic' },
+              { id: 'script', label: 'Script' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setAutoMode(tab.id)}
+                className="rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+                style={{
+                  borderColor: autoMode === tab.id ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                  backgroundColor: autoMode === tab.id ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
+                  color: autoMode === tab.id ? '#FFFFFF' : 'var(--hzf-text)',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {autoMode === 'mic' ? (
+        {autoMode === 'ai' ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-3 gap-1">
+              {WHISPER_MODELS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  disabled={aiBusy}
+                  onClick={() => setWhisperModel(m.id)}
+                  className="flex flex-col items-center rounded-[var(--hzf-radius-sm)] border px-1.5 py-1 text-[10px] font-semibold cursor-pointer disabled:opacity-45"
+                  style={{
+                    borderColor: whisperModel === m.id ? 'var(--hzf-accent)' : 'var(--hzf-border)',
+                    backgroundColor: whisperModel === m.id ? 'var(--hzf-accent)' : 'var(--hzf-surface)',
+                    color: whisperModel === m.id ? '#FFFFFF' : 'var(--hzf-text)',
+                  }}
+                >
+                  <span className="truncate">{m.label}</span>
+                  <span className="text-[9px] font-normal opacity-75">{m.note}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={isLocked || aiBusy}
+              onClick={handleTranscribeVideo}
+              className="inline-flex items-center justify-center gap-1.5 rounded-[var(--hzf-radius-sm)] px-3 py-2 font-semibold cursor-pointer disabled:opacity-45"
+              style={{ backgroundColor: 'var(--hzf-accent)', color: '#FFFFFF' }}
+            >
+              <Cpu className="h-4 w-4" />
+              {aiBusy ? 'Transcribing Video…' : 'Generate Subtitles from Video Audio'}
+            </button>
+          </div>
+        ) : autoMode === 'mic' ? (
           <button
             type="button"
             disabled={isLocked}
@@ -541,7 +651,7 @@ export function TranscriptPanel() {
             className="rounded-[var(--hzf-radius-sm)] border border-dashed p-3 text-center text-[11px]"
             style={{ borderColor: 'var(--hzf-border)', color: 'var(--hzf-text-muted)' }}
           >
-            No timed lines yet. Tap <strong>Voice Mic</strong>, <strong>Script AI</strong>, or <strong>Import .SRT</strong>.
+            No timed lines yet. Tap <strong>Video AI</strong>, <strong>Mic</strong>, <strong>Script</strong>, or <strong>Import .SRT</strong>.
           </div>
         ) : (
           subtitleCues.map((cue) => {
