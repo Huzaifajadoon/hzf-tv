@@ -89,46 +89,23 @@ const WHISPER_MODELS = [
 interface SubPreset {
   id: string;
   label: string;
-  group: 'Viral' | 'Glow' | 'Cinema' | 'Clean';
   glassBlurPx: number;
   glassOpacity: number;
   blendMode: BlendModeValue;
   opacity: number;
   fill: number;
+  color: string;
 }
 
 const SUB_PRESETS: SubPreset[] = [
-  // Viral Creator Styles
-  { id: 'mrbeast', label: 'MrBeast Pop', group: 'Viral', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'hormozi', label: 'Hormozi Bold', group: 'Viral', glassBlurPx: 0, glassOpacity: 0.72, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'karaoke', label: 'Karaoke Gold', group: 'Viral', glassBlurPx: 2, glassOpacity: 0.35, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'fire-burn', label: 'Fire Burn', group: 'Viral', glassBlurPx: 8, glassOpacity: 0.28, blendMode: 'plus-lighter', opacity: 100, fill: 100 },
-  { id: 'comic-pop', label: 'Comic Box', group: 'Viral', glassBlurPx: 0, glassOpacity: 0.92, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'punch-yellow', label: 'Punch Yellow', group: 'Viral', glassBlurPx: 0, glassOpacity: 0.55, blendMode: 'normal', opacity: 100, fill: 100 },
-
-  // Glow & Glass Styles
-  { id: 'glastic', label: 'Glastic Pill', group: 'Glow', glassBlurPx: 18, glassOpacity: 0.55, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'apple-frost', label: 'Apple Frost', group: 'Glow', glassBlurPx: 24, glassOpacity: 0.32, blendMode: 'normal', opacity: 98, fill: 100 },
-  { id: 'screen-glow', label: 'Screen Glow', group: 'Glow', glassBlurPx: 12, glassOpacity: 0.22, blendMode: 'screen', opacity: 96, fill: 100 },
-  { id: 'neon-glitch', label: 'Neon Glitch', group: 'Glow', glassBlurPx: 4, glassOpacity: 0.14, blendMode: 'difference', opacity: 100, fill: 100 },
-  { id: 'ghost-blend', label: 'Ghost Blend', group: 'Glow', glassBlurPx: 0, glassOpacity: 0, blendMode: 'difference', opacity: 100, fill: 100 },
-  { id: 'cyber-light', label: 'Cyber Light', group: 'Glow', glassBlurPx: 14, glassOpacity: 0.3, blendMode: 'lighten', opacity: 95, fill: 100 },
-
-  // Cinema & Editorial
-  { id: 'cinema', label: 'Cinema Soft', group: 'Cinema', glassBlurPx: 6, glassOpacity: 0.42, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'netflix', label: 'Netflix Crisp', group: 'Cinema', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 96, fill: 100 },
-  { id: 'editorial', label: 'Editorial Bar', group: 'Cinema', glassBlurPx: 4, glassOpacity: 0.65, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'film-noir', label: 'Film Grain', group: 'Cinema', glassBlurPx: 2, glassOpacity: 0.5, blendMode: 'soft-light', opacity: 92, fill: 100 },
-  { id: 'trailer-glow', label: 'Trailer Glow', group: 'Cinema', glassBlurPx: 10, glassOpacity: 0.18, blendMode: 'overlay', opacity: 98, fill: 100 },
-  { id: 'urdu-classic', label: 'Nastaliq Soft', group: 'Cinema', glassBlurPx: 8, glassOpacity: 0.48, blendMode: 'normal', opacity: 100, fill: 100 },
-
-  // Clean & Minimal
-  { id: 'clean', label: 'Clean', group: 'Clean', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'hard-box', label: 'Bold Box', group: 'Clean', glassBlurPx: 0, glassOpacity: 0.88, blendMode: 'normal', opacity: 100, fill: 100 },
-  { id: 'whisper-thin', label: 'Thin Minimal', group: 'Clean', glassBlurPx: 0, glassOpacity: 0.2, blendMode: 'normal', opacity: 85, fill: 100 },
-  { id: 'outline-only', label: 'Outline Pure', group: 'Clean', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 100, fill: 92 },
-  { id: 'muted-matte', label: 'Matte Card', group: 'Clean', glassBlurPx: 2, glassOpacity: 0.78, blendMode: 'normal', opacity: 94, fill: 100 },
-  { id: 'bright-pop', label: 'Bright Pop', group: 'Clean', glassBlurPx: 0, glassOpacity: 0.1, blendMode: 'luminosity', opacity: 100, fill: 100 },
+  { id: 'clean', label: 'Clean', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
+  { id: 'dark-pill', label: 'Dark Pill', glassBlurPx: 6, glassOpacity: 0.72, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
+  { id: 'frosted', label: 'Frosted', glassBlurPx: 20, glassOpacity: 0.38, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
+  { id: 'cinema', label: 'Cinema', glassBlurPx: 4, glassOpacity: 0.45, blendMode: 'normal', opacity: 98, fill: 100, color: '#F5F5F5' },
+  { id: 'bold-box', label: 'Bold Box', glassBlurPx: 0, glassOpacity: 0.88, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
+  { id: 'gold-pop', label: 'Gold Pop', glassBlurPx: 0, glassOpacity: 0.55, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFD60A' },
+  { id: 'editorial', label: 'Editorial', glassBlurPx: 2, glassOpacity: 0.65, blendMode: 'normal', opacity: 96, fill: 100, color: '#F8FAFC' },
+  { id: 'soft-min', label: 'Minimal', glassBlurPx: 0, glassOpacity: 0.18, blendMode: 'normal', opacity: 92, fill: 100, color: '#FFFFFF' },
 ];
 
 const CREATOR_FONTS = [
@@ -140,8 +117,6 @@ const CREATOR_FONTS = [
   'Oswald',
   'Playfair Display',
   'Cinzel',
-  'Bangers',
-  'Permanent Marker',
   'Space Grotesk',
   'Syne',
   'JetBrains Mono',
@@ -150,17 +125,12 @@ const CREATOR_FONTS = [
   'Noto Nastaliq Urdu',
 ];
 
-const TEXT_ANIMATIONS = [
-  'None',
-  'Fade In',
-  'Slide Up',
-  'Slide Down',
-  'Pop Bounce',
-  'Zoom In',
-  'Shake',
-  'Typewriter',
-  'Pulse Glow',
-  'Blur Reveal',
+const TEXT_ANIMATIONS: { id: 'none' | 'fade' | 'slideUp' | 'pop' | 'zoomIn'; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'fade', label: 'Fade In' },
+  { id: 'slideUp', label: 'Slide Up' },
+  { id: 'pop', label: 'Pop' },
+  { id: 'zoomIn', label: 'Zoom In' },
 ];
 
 function loadGoogleFont(fontName: string) {
@@ -195,6 +165,13 @@ export function TranscriptPanel() {
   const removeSubtitleCue = useTimelineStore((s) => s.removeSubtitleCue);
   const clearSubtitleCues = useTimelineStore((s) => s.clearSubtitleCues);
   const setTimedSubsEnabled = useTimelineStore((s) => s.setTimedSubsEnabled);
+  const subColor = useTimelineStore((s) => s.subColor);
+  const setSubColor = useTimelineStore((s) => s.setSubColor);
+  const customFont = useTimelineStore((s) => s.captionFont);
+  const setCaptionFont = useTimelineStore((s) => s.setCaptionFont);
+  const activeAnim = useTimelineStore((s) => s.subAnimation);
+  const setSubAnimation = useTimelineStore((s) => s.setSubAnimation);
+  const addTextLayer = useTimelineStore((s) => s.addTextLayer);
   const brandLocked = useUiStore((s) => s.locks.brandLocked);
 
   const activeVideo = assets.find((a) => a.id === activeVideoId && !a.id.startsWith('demo-'));
@@ -206,13 +183,7 @@ export function TranscriptPanel() {
   const fontInputRef = useRef<HTMLInputElement | null>(null);
   const recogRef = useRef<any>(null);
 
-  const [customFont, setCustomFont] = useState<string>(() => {
-    try { return localStorage.getItem('hzf-tv-custom-font') || 'Inter'; } catch { return 'Inter'; }
-  });
   const [activePreset, setActivePreset] = useState<string>('clean');
-  const [presetGroup, setPresetGroup] = useState<'Viral' | 'Glow' | 'Cinema' | 'Clean'>('Viral');
-  const [activeAnim, setActiveAnim] = useState<string>('None');
-  const [subColor, setSubColor] = useState<string>('#FFFFFF');
   const [autoMode, setAutoMode] = useState<'audio' | 'mic' | 'script'>('audio');
   const [whisperModel, setWhisperModel] = useState<string>(WHISPER_MODELS[0].id);
   const [busy, setBusy] = useState<boolean>(false);
@@ -228,26 +199,21 @@ export function TranscriptPanel() {
     setActivePreset(p.id);
     updateLayerPreview({ glassBlurPx: p.glassBlurPx, glassOpacity: p.glassOpacity }, `Subtitle preset: ${p.label}`);
     updateTrackBlend('trk-subtitle', { blendMode: p.blendMode, opacity: p.opacity, fill: p.fill });
+    setSubColor(p.color);
   };
 
   const applyFont = (fontName: string) => {
     loadGoogleFont(fontName);
-    setCustomFont(fontName);
-    try {
-      localStorage.setItem('hzf-tv-custom-font', fontName);
-    } catch {
-      // ignore
-    }
+    setCaptionFont(fontName);
     setAutoStatus(`Font set to ${fontName}`);
   };
 
   const handleDefaultStyle = () => {
     if (isLocked) return;
     applySubPreset(SUB_PRESETS.find((p) => p.id === 'clean') ?? SUB_PRESETS[0]);
-    setActiveAnim('None');
+    setSubAnimation('none');
     setSubColor('#FFFFFF');
-    setCustomFont('Inter');
-    try { localStorage.setItem('hzf-tv-custom-font', 'Inter'); } catch {}
+    setCaptionFont('Inter');
     setAutoStatus('Subtitle style reset to default.');
   };
 
@@ -370,8 +336,7 @@ export function TranscriptPanel() {
       .load()
       .then((loaded) => {
         document.fonts.add(loaded);
-        setCustomFont(fontName);
-        try { localStorage.setItem('hzf-tv-custom-font', fontName); } catch {}
+        setCaptionFont(fontName);
         setAutoStatus(`Loaded custom font: ${fontName}`);
       })
       .catch(() => setAutoStatus('Could not load font file. Try .ttf, .otf, or .woff2.'));
@@ -414,10 +379,10 @@ export function TranscriptPanel() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const visiblePresets = SUB_PRESETS.filter((p) => p.group === presetGroup);
+
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3 text-xs">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-3 text-xs">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -635,34 +600,28 @@ export function TranscriptPanel() {
         </div>
       </div>
 
-      {/* 24 Pro Subtitle & Title Styles */}
+      {/* Clean Subtitle Presets + Real Entry Animation */}
       <div
-        className="hzf-card flex flex-col gap-2 border p-2.5"
+        className="hzf-card flex shrink-0 flex-col gap-2 border p-2.5"
         style={{ borderRadius: 'var(--hzf-radius-sm)', borderColor: 'var(--hzf-border)', backgroundColor: 'var(--hzf-surface-alt)' }}
       >
-        <div className="flex items-center justify-between gap-1">
-          <span className="font-bold">Caption Styles (24)</span>
-          <div className="flex gap-1">
-            {(['Viral', 'Glow', 'Cinema', 'Clean'] as const).map((g) => (
-              <button
-                key={g}
-                type="button"
-                onClick={() => setPresetGroup(g)}
-                className="border px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
-                style={{
-                  borderColor: presetGroup === g ? 'var(--hzf-accent)' : 'var(--hzf-border)',
-                  backgroundColor: presetGroup === g ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                  color: presetGroup === g ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
-                  boxShadow: 'none',
-                }}
-              >
-                {g}
-              </button>
-            ))}
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold">Caption Styles</span>
+          <button
+            type="button"
+            onClick={() => {
+              addTextLayer('New Title');
+              window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: 'text' }));
+              setAutoStatus('Added a new text layer! Open Layers → Title to edit it.');
+            }}
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[10px] font-semibold"
+            style={{ color: 'var(--hzf-accent)' }}
+          >
+            <Plus className="h-3 w-3" /> Add Text Layer
+          </button>
         </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {visiblePresets.map((p) => {
+        <div className="grid grid-cols-4 gap-1.5">
+          {SUB_PRESETS.map((p) => {
             const active = activePreset === p.id;
             return (
               <button
@@ -670,12 +629,12 @@ export function TranscriptPanel() {
                 type="button"
                 disabled={isLocked}
                 onClick={() => applySubPreset(p)}
-                className="border px-2 py-2 text-[10px] font-bold cursor-pointer disabled:opacity-45"
+                className="border px-1.5 py-2 text-[10px] font-bold cursor-pointer disabled:opacity-45"
                 style={{
                   borderRadius: 'var(--hzf-radius-sm)',
                   borderColor: active ? 'var(--hzf-accent)' : 'var(--hzf-border)',
                   backgroundColor: active ? 'var(--hzf-accent)' : 'var(--hzf-bg)',
-                  color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : 'var(--hzf-text)',
+                  color: active ? 'var(--hzf-accent-ink, #FFFFFF)' : p.color,
                   boxShadow: 'none',
                 }}
               >
@@ -685,21 +644,21 @@ export function TranscriptPanel() {
           })}
         </div>
 
-        {/* Motion / Entry Animations */}
-        <div className="mt-1 flex flex-col gap-1">
+        {/* Real Entry Animation (synced live with Preview & Export) */}
+        <div className="mt-0.5 flex flex-col gap-1">
           <span className="text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
-            Entry Animation ({activeAnim})
+            Entry Animation ({TEXT_ANIMATIONS.find((a) => a.id === activeAnim)?.label ?? 'None'})
           </span>
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
             {TEXT_ANIMATIONS.map((anim) => {
-              const active = activeAnim === anim;
+              const active = activeAnim === anim.id;
               return (
                 <button
-                  key={anim}
+                  key={anim.id}
                   type="button"
                   onClick={() => {
-                    setActiveAnim(anim);
-                    setAutoStatus(`Animation selected: ${anim}`);
+                    setSubAnimation(anim.id);
+                    setAutoStatus(`Animation applied: ${anim.label}`);
                   }}
                   className="shrink-0 border px-2.5 py-1 text-[10px] font-semibold cursor-pointer"
                   style={{
@@ -709,7 +668,7 @@ export function TranscriptPanel() {
                     boxShadow: 'none',
                   }}
                 >
-                  {anim}
+                  {anim.label}
                 </button>
               );
             })}
