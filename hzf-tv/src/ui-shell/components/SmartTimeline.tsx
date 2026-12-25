@@ -68,6 +68,10 @@ export function SmartTimeline() {
   const tracks = useTimelineStore((s) => s.tracks);
   const toggleTrackFlag = useTimelineStore((s) => s.toggleTrackFlag);
   const selectTrack = useTimelineStore((s) => s.selectTrack);
+  const trackOrder = useTimelineStore((s) => s.trackOrder);
+  const moveTrackOrder = useTimelineStore((s) => s.moveTrackOrder);
+  const textLayers = useTimelineStore((s) => s.textLayers);
+  const addTextLayer = useTimelineStore((s) => s.addTextLayer);
 
   const keyframes = useKeyframeStore((s) => s.keyframes);
   const removeKeyframe = useKeyframeStore((s) => s.removeKeyframe);
@@ -78,12 +82,12 @@ export function SmartTimeline() {
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
   const setTime = usePlaybackStore((s) => s.setTime);
   const togglePlay = usePlaybackStore((s) => s.togglePlay);
+  const fps = usePlaybackStore((s) => s.fps);
   const setMobileTab = useUiStore((s) => s.setMobileTab);
 
   const lanesRef = useRef<HTMLDivElement | null>(null);
   const [tip, setTip] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [trackOrder, setTrackOrder] = useState<string[]>([]);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
 
   const totalDur = Math.max(1, duration || 15);
@@ -142,8 +146,14 @@ export function SmartTimeline() {
   if (activeImage) {
     baseRows.push({ rowKey: 'image', target: 'image', label: 'Photo', color: '#30D158', previewText: activeImage.name || 'Photo layer' });
   }
-  if (hasText) {
-    baseRows.push({ rowKey: 'text', target: 'text', label: 'Title', color: '#FF9F0A', previewText: preview.sampleText.trim() });
+  if (hasText || textLayers.length > 0) {
+    baseRows.push({
+      rowKey: 'text',
+      target: 'text',
+      label: textLayers.length > 0 ? `Text (${textLayers.length + (hasText ? 1 : 0)})` : 'Title',
+      color: '#FF9F0A',
+      previewText: hasText ? preview.sampleText.trim() : (textLayers[0]?.text || 'Text layer'),
+    });
   }
   if (subtitleCues.length > 0) {
     baseRows.push({
@@ -174,8 +184,10 @@ export function SmartTimeline() {
 
   // Respect user's Up / Down track order
   const rows = [...baseRows].sort((a, b) => {
-    const ia = trackOrder.indexOf(a.rowKey);
-    const ib = trackOrder.indexOf(b.rowKey);
+    const ka = a.rowKey.startsWith('shape-') ? 'shapes' : a.rowKey;
+    const kb = b.rowKey.startsWith('shape-') ? 'shapes' : b.rowKey;
+    const ia = trackOrder.indexOf(ka);
+    const ib = trackOrder.indexOf(kb);
     if (ia === -1 && ib === -1) return 0;
     if (ia === -1) return 1;
     if (ib === -1) return -1;
@@ -183,13 +195,9 @@ export function SmartTimeline() {
   });
 
   const moveRow = (rowKey: string, dir: -1 | 1) => {
-    const keys = rows.map((r) => r.rowKey);
-    const idx = keys.indexOf(rowKey);
-    const nextIdx = idx + dir;
-    if (idx === -1 || nextIdx < 0 || nextIdx >= keys.length) return;
-    const copy = [...keys];
-    [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
-    setTrackOrder(copy);
+    const canonical = rowKey.startsWith('shape-') ? 'shapes' : rowKey;
+    moveTrackOrder(canonical, dir);
+    flashTip(`Moved ${canonical} layer ${dir === -1 ? 'up (in front)' : 'down (behind)'}`);
   };
 
   const scrubAt = (clientX: number) => {
@@ -205,7 +213,7 @@ export function SmartTimeline() {
   }));
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5 text-xs">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-2.5 text-xs">
       {/* Compact Pro Transport + Cut + Add Track Bar */}
       <div className="hzf-glass-card relative flex shrink-0 items-center justify-between gap-1.5 px-2 py-1.5">
         <button
@@ -282,7 +290,7 @@ export function SmartTimeline() {
         </div>
 
         <span className="shrink-0 tabular-nums text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
-          {currentTime.toFixed(1)}s / {keptSeconds.toFixed(1)}s
+          F{Math.round(currentTime * fps)} · {currentTime.toFixed(1)}s / {keptSeconds.toFixed(1)}s
         </span>
 
         {addMenuOpen && (
@@ -295,7 +303,8 @@ export function SmartTimeline() {
               <button type="button" onClick={() => setAddMenuOpen(false)} className="cursor-pointer opacity-70"><X className="h-3 w-3" /></button>
             </div>
             <button type="button" onClick={() => { setAddMenuOpen(false); setMobileTab('media'); }} className="hzf-glass-pill cursor-pointer px-2.5 py-1.5 text-left text-[11px] font-semibold">+ Video / Photo / Audio</button>
-            <button type="button" onClick={() => { setAddMenuOpen(false); setMobileTab('inspector'); }} className="hzf-glass-pill cursor-pointer px-2.5 py-1.5 text-left text-[11px] font-semibold">+ Title / Shape</button>
+            <button type="button" onClick={() => { setAddMenuOpen(false); addTextLayer('New Text'); window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: 'text' })); setMobileTab('inspector'); flashTip('Added new Text layer!'); }} className="hzf-glass-pill cursor-pointer px-2.5 py-1.5 text-left text-[11px] font-semibold">+ Add Text Layer</button>
+            <button type="button" onClick={() => { setAddMenuOpen(false); window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: 'shapes' })); setMobileTab('inspector'); }} className="hzf-glass-pill cursor-pointer px-2.5 py-1.5 text-left text-[11px] font-semibold">+ Add Shape</button>
             <button type="button" onClick={() => { setAddMenuOpen(false); setMobileTab('transcript'); }} className="hzf-glass-pill cursor-pointer px-2.5 py-1.5 text-left text-[11px] font-semibold">+ Captions / Subtitles</button>
           </div>
         )}
