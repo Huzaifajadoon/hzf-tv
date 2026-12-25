@@ -1600,8 +1600,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
               }}
             />
           )}
-
-          {!activeVideo && (
+            {!activeVideo && (
             <div
               className="pointer-events-none absolute z-0 h-32 w-32 rounded-full opacity-55 blur-2xl"
               style={{
@@ -1611,7 +1610,6 @@ if ((exportAbortRef.current as string) === 'cancel') {
               }}
             />
           )}
-
           {activeImage?.objectUrl && !imageHidden && (
             <img
               ref={imageRef}
