@@ -136,12 +136,12 @@ function encodeStereoWavBlob(left: Float32Array, right: Float32Array, sampleRate
 const AUDIO_SEPARATION_MODELS: AudioSepModel[] = [
   {
     id: 'quick-eq',
-    label: 'Quick EQ',
+    label: 'Quick EQ (Not AI)',
     platform: 'Built-in DSP',
     size: '0 MB · Instant',
     engine: 'eq',
     stems: ['Original', 'Voice Only', 'Music Boost', 'Denoise'],
-    note: 'Instant browser EQ filter presets — zero download.',
+    note: 'Instant browser EQ filter presets (not AI stem separation).',
   },
   {
     id: 'uvr-kara-2',
@@ -518,6 +518,11 @@ export function InspectorPanel() {
         applyEqPreviewForStem(sepStem);
         setSepStatus(`Done! ${mapped.length} separated stems ready.`);
       } else if (activeSepModel.engine === 'demucs') {
+        if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
+          setSepStatus('Demucs is not supported on this browser/iPhone (missing SharedArrayBuffer isolation). Try UVR Kara 2 instead.');
+          setSepProgress(0);
+          return;
+        }
         const ort: any = await dynamicImport('https://esm.sh/onnxruntime-web@1.31.1');
         const demucsMod: any = await dynamicImport('https://esm.sh/demucs-web@1.0.2');
         setSepProgress(15);
@@ -552,9 +557,8 @@ export function InspectorPanel() {
         setSepStatus('Done! 4 separated stems ready.');
       }
     } catch (err: any) {
-      applyEqPreviewForStem(sepStem);
       setSepStatus(
-        `Could not run ${activeSepModel.label} (${err?.message || 'network/memory'}). Applied ${sepStem} EQ preview instead.`,
+        `AI separation failed (${err?.message || 'network/memory'}). No fake EQ was applied — try UVR Kara 2 or select Quick EQ (Not AI) manually.`,
       );
       setSepProgress(0);
     } finally {
