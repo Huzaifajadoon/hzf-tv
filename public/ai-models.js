@@ -121,7 +121,7 @@ export async function runAudioSeparation(mediaUrl, modelId = "uvr_kara2", onProg
     return { mode: "demucs_ht", vocalsUrl, bgmUrl, rawStems: result, tracks: CONSTANTS.TRACKS };
   }
 
-  const { createSeparator } = await import("https://cdn.jsdelivr.net/npm/web-audio-separation@1.0.0/+esm");
+  const { createSeparator } = await import("https://cdn.jsdelivr.net/npm/web-audio-separation@0.3.1/+esm");
   const registeredName = modelId === "uvr_vocft" ? "UVR-MDX-NET-Voc_FT" : "UVR_MDXNET_KARA_2";
   const separator = createSeparator(registeredName, {
     common: { logLevel: "info" },
