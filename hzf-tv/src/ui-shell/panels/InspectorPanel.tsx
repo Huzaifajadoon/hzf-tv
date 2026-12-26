@@ -755,7 +755,14 @@ export function InspectorPanel() {
           onToggle={() => toggleSec('crop')}
           onMoveUp={upFn}
           onMoveDown={downFn}
-          onReset={() => resetCropMask(selected)}
+          onReset={() => {
+            resetCropMask(selected);
+            const clearProp = useKeyframeStore.getState().clearPropertyKeyframes;
+            clearProp(selected, 'cropTop' as any);
+            clearProp(selected, 'cropBottom' as any);
+            clearProp(selected, 'cropLeft' as any);
+            clearProp(selected, 'cropRight' as any);
+          }}
         >
           <div className="flex flex-col gap-2">
             {selected === 'video' && (
@@ -815,7 +822,14 @@ export function InspectorPanel() {
           onToggle={() => toggleSec('blend')}
           onMoveUp={upFn}
           onMoveDown={downFn}
-          onReset={() => { applyOpacity(100); applyFill(100); applyBlend('normal'); }}
+          onReset={() => {
+            applyOpacity(100);
+            applyFill(100);
+            applyBlend('normal');
+            if (selected === 'video' || selected === 'image' || selected === 'text' || selected === 'subtitle') {
+              useKeyframeStore.getState().clearPropertyKeyframes(selected, 'opacity');
+            }
+          }}
         >
           <div className="flex flex-col gap-2.5">
             <KeyframeControl
@@ -1216,7 +1230,15 @@ export function InspectorPanel() {
           onToggle={() => toggleSec('voice')}
           onMoveUp={upFn}
           onMoveDown={downFn}
-          onReset={() => { setSepModelId('quick-eq'); setSepStem('Original'); setSepStatus(''); setSepProgress(0); setSepResults([]); resetAudio(); }}
+          onReset={() => {
+            setSepModelId('quick-eq');
+            setSepStem('Original');
+            setSepStatus('');
+            setSepProgress(0);
+            setSepResults([]);
+            resetAudio();
+            useKeyframeStore.getState().clearPropertyKeyframes('audio', 'volume');
+          }}
         >
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 p-2">
