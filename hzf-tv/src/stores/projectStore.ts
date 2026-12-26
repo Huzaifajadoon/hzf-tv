@@ -70,7 +70,7 @@ function openMediaDb(): Promise<IDBDatabase> {
 
 async function saveMediaRecord(item: MediaItem, blob: Blob): Promise<void> {
   const db = await openMediaDb();
-  const dataImagePrefix = '[invalid URL]' + 'image/';
+  const dataImagePrefix = 'data:' + 'image/';
   try {
     const record: StoredMediaRecord = {
       id: item['id'],
