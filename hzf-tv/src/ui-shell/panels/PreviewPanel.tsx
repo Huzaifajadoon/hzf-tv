@@ -1976,13 +1976,13 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 videoFit === 'cover' ? 'object-cover' : 'object-contain'
               }`}
               style={{
-                zIndex: getLayerZ('video'),
-                left: `${50 + videoT.x}%`,
+                                zIndex: getLayerZ('video'),
+                left: `${50 + videoT.x + trShiftX}%`,
                 top: `${50 + videoT.y}%`,
-                transform: `translate(-50%, -50%) scale(${videoT.scale}) rotate(${videoT.rotate}deg)`,
-                filter: colorFilterCss,
+                transform: `translate(-50%, -50%) scale(${videoT.scale * trScale}) rotate(${videoT.rotate}deg)`,
+                filter: activeVideoFilterCss,
                 mixBlendMode: videoTrack?.blendMode ?? 'normal',
-                opacity: videoHidden ? 0 : (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * videoT.opacity,
+                opacity: videoHidden ? 0 : (((videoTrack?.opacity ?? 100) * (videoTrack?.fill ?? 100)) / 10000) * videoT.opacity * trOpacity,
                 clipPath: buildClipPath({
                   maskShape: cropMask?.video?.maskShape ?? 'none',
                   cropTop: evaluateKeyframeValue(keyframes, 'video', 'cropTop', currentTime, cropMask?.video?.cropTop ?? 0),
@@ -2461,9 +2461,8 @@ textOverflow: 'ellipsis',
                       }
                     }}
                     onPointerCancel={() => { rotateDragRef.current = null; }}
-                    className="pointer-events-auto absolute className={`pointer-events-auto absolute flex h-6 w-6 cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing ${selectionBox.width < 150 ? '-top-7 right-0' : '-top-10 left-1/2 -translate-x-1/2'}`}
-                    cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing"
-                  >
+                    className={`pointer-events-auto absolute flex h-6 w-6 cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing ${selectionBox.width < 150 ? "-top-7 right-0" : "-top-10 left-1/2 -translate-x-1/2"}`}
+                    >
                     <RotateCw className="h-3.5 w-3.5" />
                   </button>
 
