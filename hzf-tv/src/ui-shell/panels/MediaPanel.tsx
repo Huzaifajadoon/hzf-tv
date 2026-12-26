@@ -41,7 +41,7 @@ async function extractWaveform(file: File): Promise<number[] | undefined> {
     const raw = await file.arrayBuffer();
     const audioBuffer = await ctx.decodeAudioData(raw.slice(0));
     const channel = audioBuffer.getChannelData(0);
-    const bars = 42;
+    const bars = 80;
     const blockSize = Math.max(1, Math.floor(channel.length / bars));
     const peaks: number[] = [];
     for (let i = 0; i < bars; i++) {
@@ -127,7 +127,7 @@ function readVideoMeta(
 async function extractVideoFilmstrip(objectUrl: string, durationSec?: number): Promise<string[]> {
   if (!durationSec || durationSec <= 0) return [];
   const frames: string[] = [];
-  const count = 6;
+  const count = 10;
   const video = document.createElement('video');
   video.preload = 'auto';
   video.muted = true;
@@ -222,6 +222,7 @@ async function buildMediaItem(file: File): Promise<MediaItem | null> {
     height = meta.height;
     thumbnailUrl = meta.thumbnailUrl;
     filmstrip = await extractVideoFilmstrip(objectUrl, durationSec);
+    waveform = await extractWaveform(file);
   } else if (type === 'image') {
     const meta = await readImageMeta(objectUrl);
     width = meta.width;
