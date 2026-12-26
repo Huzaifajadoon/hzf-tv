@@ -105,10 +105,12 @@ header {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 6px 18px var(--hzf-accent-glow) !important;
 }
 
-/* Global Liquid Glass Buttons */
-button {
-  border-radius: var(--hzf-btn-radius);
-  transition: transform 0.12s ease, opacity 0.14s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+/* Global Liquid Glass Buttons (layered so Tailwind rounded-* on timeline clips/diamonds always wins!) */
+@layer base {
+  button {
+    border-radius: var(--hzf-btn-radius);
+    transition: transform 0.12s ease, opacity 0.14s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  }
 }
 
 button:active:not(:disabled) {
