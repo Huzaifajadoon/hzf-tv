@@ -284,6 +284,7 @@ export function SmartTimeline() {
       color: '#FF9F0A',
       previewText: hasText ? preview.sampleText.trim() : textLayers[0]?.text || 'Text layer',
       canSplitSegments: true,
+      filmstrip: activeImage.objectUrl ? [activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl] : undefined,
     });
   }
 
