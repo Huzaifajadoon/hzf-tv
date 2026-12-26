@@ -1,5 +1,5 @@
 import { DockviewReact, themeDark } from 'dockview-react';
-import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
+import type { DockviewApi, DockviewReadyEvent, IDockviewPanelProps } from 'dockview-react';
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useUiStore } from '../stores/uiStore';
@@ -10,7 +10,7 @@ import { PreviewPanel } from './panels/PreviewPanel';
 import { TimelinePanel } from './panels/TimelinePanel';
 import { TranscriptPanel } from './panels/TranscriptPanel';
 
-const PANEL_COMPONENTS: Record<string, any> = {
+const PANEL_COMPONENTS: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
   media: () => <MediaPanel />,
   preview: () => <PreviewPanel />,
   inspector: () => <InspectorPanel />,
@@ -86,6 +86,8 @@ export function Workspace() {
   lockedRef.current = layoutLocked;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const savedLayoutRef = useRef(savedLayoutJson);
+  savedLayoutRef.current = savedLayoutJson;
 
   const onReady = useCallback(
     (event: DockviewReadyEvent) => {
@@ -104,12 +106,12 @@ export function Workspace() {
         }, 250);
       });
 
-      if (mode === 'studio' && savedLayoutJson) {
-        try { api.fromJSON(savedLayoutJson as any); return; } catch { /* fallback */ }
+      if (modeRef.current === 'studio' && savedLayoutRef.current) {
+        try { api.fromJSON(savedLayoutRef.current as Parameters<DockviewApi['fromJSON']>[0]); return; } catch { /* fallback */ }
       }
-      buildDefaultLayout(api, mode);
+      buildDefaultLayout(api, modeRef.current);
     },
-    [mode, savedLayoutJson, setSavedLayoutJson],
+    [setSavedLayoutJson],
   );
 
   useEffect(() => {
