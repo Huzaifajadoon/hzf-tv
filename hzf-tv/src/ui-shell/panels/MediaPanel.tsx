@@ -566,12 +566,12 @@ export function MediaPanel() {
                       e.stopPropagation();
                       void handleRemoveBg(asset);
                     }}
-                    title="AI Remove Background (1-tap local cutout)"
+                    title={asset.type === 'video' ? 'Cut out current video frame as a transparent PNG' : 'AI Remove Background (1-tap local cutout)'}
                     className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[9px] font-semibold disabled:opacity-50"
                     style={{ color: '#A6D1FF' }}
                   >
                     <Sparkles className="h-3 w-3" />
-                    <span>{bgBusyId === asset.id ? (bgProgressText || 'Working...') : 'Remove BG'}</span>
+                    <span>{bgBusyId === asset.id ? (bgProgressText || 'Working...') : (asset.type === 'video' ? 'Cutout Frame' : 'Remove BG')}</span>
                   </button>
                 )}
 
