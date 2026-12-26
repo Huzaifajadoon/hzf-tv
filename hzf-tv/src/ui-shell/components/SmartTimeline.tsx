@@ -105,6 +105,16 @@ const STORAGE_MARKERS_KEY = 'hzf-tv-markers-v1';
 const STORAGE_ORDER_KEY = 'hzf-tv-track-order-v3';
 const STORAGE_CUSTOM_LAYERS_KEY = 'hzf-tv-custom-layers-v1';
 
+// Solid readable dark-glass style for popovers/modals so underlying text never bleeds through
+const POPOVER_SURFACE: React.CSSProperties = {
+  backgroundColor: 'rgba(18, 18, 22, 0.96)',
+  backdropFilter: 'blur(28px)',
+  WebkitBackdropFilter: 'blur(28px)',
+  border: '1px solid rgba(255, 255, 255, 0.2)',
+  borderRadius: '18px',
+  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+};
+
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -140,6 +150,7 @@ export function SmartTimeline() {
   const activeVideoId = useProjectStore((s) => s.activeVideoId);
   const activeImageId = useProjectStore((s) => s.activeImageId);
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
+  const setActiveMedia = useProjectStore((s) => s.setActiveMedia);
 
   const tracks = useTimelineStore((s) => s.tracks);
   const preview = useTimelineStore((s) => s.layerPreview);
@@ -214,7 +225,6 @@ export function SmartTimeline() {
   const selectedSegment = allSegments.find((s) => s.id === selectedSegmentId) ?? null;
   const hasCuts = segments.length > 0;
 
-  // Dynamic pixel width + extra trailing space for the "+" end button
   const laneWidthPx = Math.round(Math.max(320, totalDur * 48 * zoom));
 
   const flashTip = (msg: string) => {
@@ -267,14 +277,6 @@ export function SmartTimeline() {
     });
   };
 
-  const updateCustomLayer = (id: string, patch: Partial<CustomLayer>) => {
-    setCustomLayers((prev) => {
-      const next = prev.map((l) => (l.id === id ? { ...l, ...patch } : l));
-      saveJson(STORAGE_CUSTOM_LAYERS_KEY, next);
-      return next;
-    });
-  };
-
   const removeCustomLayer = (id: string) => {
     setCustomLayers((prev) => {
       const next = prev.filter((l) => l.id !== id);
@@ -288,6 +290,11 @@ export function SmartTimeline() {
     });
     if (selectedKey === id) setSelectedKey('video');
     flashTip('Removed layer');
+  };
+
+  const removeMediaFromTimeline = (kind: MediaKind) => {
+    setActiveMedia(kind, null);
+    flashTip(`Removed ${kind} from timeline (still saved in Media Bin)`);
   };
 
   const createCustomLayer = (type: MediaKind, place: 'above' | 'below', startSec: number, labelOverride?: string) => {
@@ -368,7 +375,7 @@ export function SmartTimeline() {
   const openContextMenu = (row: ActiveTrackRow, clientX: number, clientY: number, segId?: string) => {
     selectLayerRow(row);
     if (segId) selectSegment(segId);
-    setCtxMenu({ row, segId, x: Math.min(clientX, window.innerWidth - 200), y: Math.min(clientY, window.innerHeight - 280) });
+    setCtxMenu({ row, segId, x: Math.min(clientX, window.innerWidth - 210), y: Math.min(clientY, window.innerHeight - 300) });
   };
 
   const startLongPress = (row: ActiveTrackRow, clientX: number, clientY: number, segId?: string) => {
@@ -419,9 +426,10 @@ export function SmartTimeline() {
   const localImages = assets.filter((a) => a.type === 'image' && a.isLocal && a.objectUrl);
   const localAudios = assets.filter((a) => a.type === 'audio' && a.isLocal && a.objectUrl);
 
-  const activeVideo = localVideos.find((a) => a.id === activeVideoId) ?? localVideos[0];
-  const activeImage = localImages.find((a) => a.id === activeImageId) ?? localImages[0];
-  const activeAudio = localAudios.find((a) => a.id === activeAudioId) ?? localAudios[0];
+  // Strict matching: when removed from timeline/stage (activeId === null), do NOT keep showing old media!
+  const activeVideo = activeVideoId ? localVideos.find((a) => a.id === activeVideoId) : undefined;
+  const activeImage = activeImageId ? localImages.find((a) => a.id === activeImageId) : undefined;
+  const activeAudio = activeAudioId ? localAudios.find((a) => a.id === activeAudioId) : undefined;
 
   const hasText = Boolean(
     preview.sampleText &&
@@ -650,97 +658,6 @@ export function SmartTimeline() {
             </button>
           )}
         </div>
-
-        {/* Speed Picker Popover */}
-        {speedMenuOpen && (
-          <div className="hzf-glass-card absolute right-14 top-full z-40 mt-1 flex flex-wrap gap-1 p-2 shadow-xl">
-            {SPEED_OPTIONS.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => { setPlaybackRate(r); setSpeedMenuOpen(false); flashTip(`Speed: ${r}×`); }}
-                className={`cursor-pointer px-2 py-1 text-[10px] font-semibold ${playbackRate === r ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-              >
-                {r}×
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Smart Placement Menu (Video / Photo / Audio × Every Position) */}
-        {addMenuOpen && (
-          <div className="hzf-glass-card absolute right-2 top-full z-50 mt-1 flex w-72 flex-col gap-2 p-2.5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold">
-                <Layers className="h-3.5 w-3.5" /> Add &amp; Place Media
-              </span>
-              <button type="button" onClick={() => setAddMenuOpen(false)} className="cursor-pointer opacity-70 hover:opacity-100">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {/* Choose Media Kind */}
-            <div className="grid grid-cols-3 gap-1">
-              {([
-                { id: 'video', label: 'Video', Icon: Video },
-                { id: 'image', label: 'Photo', Icon: ImageIcon },
-                { id: 'audio', label: 'Sound', Icon: Music },
-              ] as const).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setPlaceKind(id)}
-                  className={`inline-flex cursor-pointer items-center justify-center gap-1 py-1.5 text-[10px] font-semibold ${placeKind === id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-                >
-                  <Icon className="h-3 w-3" /> {label}
-                </button>
-              ))}
-            </div>
-
-            {/* Every Placement Situation */}
-            <div className="grid grid-cols-2 gap-1 text-[10px]">
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'end')} className="hzf-glass-pill cursor-pointer px-2 py-1.5 text-left font-semibold">
-                → Same Layer (End)
-              </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'start')} className="hzf-glass-pill cursor-pointer px-2 py-1.5 text-left font-semibold">
-                ← Same Layer (Start)
-              </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'playhead')} className="hzf-glass-pill cursor-pointer px-2 py-1.5 text-left font-semibold">
-                │ Same Layer (Playhead)
-              </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'marker')} className="hzf-glass-pill cursor-pointer px-2 py-1.5 text-left font-semibold">
-                ⚑ Same Layer (Marker)
-              </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'above')} className="hzf-glass-pill-active cursor-pointer px-2 py-1.5 text-left font-bold">
-                ↑ New Layer Above
-              </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'below')} className="hzf-glass-pill cursor-pointer px-2 py-1.5 text-left font-semibold">
-                ↓ New Layer Below
-              </button>
-            </div>
-
-            <button type="button" onClick={() => handleSmartPlace(placeKind, 'replace')} className="hzf-glass-pill cursor-pointer py-1.5 text-center text-[10px] font-semibold">
-              ↻ Replace Current {placeKind}
-            </button>
-
-            <div className="flex gap-1 border-t border-white/10 pt-1.5">
-              <button
-                type="button"
-                onClick={() => { addTextLayer('New Title'); setAddMenuOpen(false); flashTip('Added text layer'); }}
-                className="hzf-glass-pill inline-flex flex-1 cursor-pointer items-center justify-center gap-1 py-1.5 text-[10px] font-semibold"
-              >
-                <Type className="h-3 w-3" /> + Text
-              </button>
-              <button
-                type="button"
-                onClick={() => { addSubtitleCue(currentTime, 2.5, 'New caption'); setAddMenuOpen(false); flashTip('Added subtitle cue'); }}
-                className="hzf-glass-pill inline-flex flex-1 cursor-pointer items-center justify-center gap-1 py-1.5 text-[10px] font-semibold"
-              >
-                <Plus className="h-3 w-3" /> + Sub
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Row 2: Zoom Bar & Keyframe Quick Bar */}
@@ -795,7 +712,7 @@ export function SmartTimeline() {
         <div
           className="shrink-0 rounded-full px-3 py-1 text-center text-[10px] font-bold"
           style={{
-            backgroundColor: dragVerticalHint === 'up' ? 'rgba(10,132,255,0.28)' : 'rgba(255,69,58,0.28)',
+            backgroundColor: dragVerticalHint === 'up' ? 'rgba(10,132,255,0.35)' : 'rgba(255,69,58,0.35)',
             color: '#FFFFFF',
           }}
         >
@@ -971,11 +888,9 @@ export function SmartTimeline() {
                 clipDragRef.current = null;
                 setDragVerticalHint(null);
                 if (deltaY < -36) {
-                  // Dragged UP → create a new layer above automatically!
                   const kind: MediaKind = dragged.target === 'audio' ? 'audio' : dragged.target === 'image' ? 'image' : 'video';
                   createCustomLayer(kind, 'above', currentTime);
                 } else if (deltaY > 36 && dragged.isCustom) {
-                  // Dragged DOWN on a custom layer → remove/merge it!
                   removeCustomLayer(dragged.rowKey);
                 }
               }
@@ -1171,16 +1086,115 @@ export function SmartTimeline() {
       </div>
 
       <p className="px-1 text-[9.5px]" style={{ color: 'var(--hzf-text-muted)' }}>
-        Scroll left/right · Tap <strong>+</strong> at the end of any row or <strong>Place / Add</strong> to insert at End, Start, Playhead, Marker, or New Layer · Drag a selected clip <strong>UP ↑</strong> to create a new layer, or <strong>DOWN ↓</strong> on a custom layer to remove it.
+        Scroll left/right · Tap <strong>+</strong> or <strong>Place / Add</strong> to insert · Long-press a track for <strong>Remove from Timeline</strong> · Drag UP ↑ for a new layer.
       </p>
 
-      {/* Long-press / Right-click Context Menu */}
+      {/* Solid Dark-Glass Modal: Speed Picker */}
+      {speedMenuOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSpeedMenuOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="flex w-full max-w-xs flex-col gap-3 p-4 text-white" style={POPOVER_SURFACE}>
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold"><Gauge className="h-4 w-4" /> Playback Speed</span>
+              <button type="button" onClick={() => setSpeedMenuOpen(false)} className="cursor-pointer rounded-full p-1 hover:bg-white/10"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {SPEED_OPTIONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => { setPlaybackRate(r); setSpeedMenuOpen(false); flashTip(`Speed: ${r}×`); }}
+                  className={`cursor-pointer py-2 text-xs font-bold ${playbackRate === r ? 'hzf-glass-pill-active' : 'bg-white/10 text-white hover:bg-white/15'}`}
+                >
+                  {r}×
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Solid Dark-Glass Modal: Smart Add & Place Media */}
+      {addMenuOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-3 sm:items-center" onClick={() => setAddMenuOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="flex w-full max-w-sm flex-col gap-3 p-4 text-white" style={POPOVER_SURFACE}>
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold">
+                <Layers className="h-4 w-4" /> Add &amp; Place Media
+              </span>
+              <button type="button" onClick={() => setAddMenuOpen(false)} className="cursor-pointer rounded-full p-1 hover:bg-white/10">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {([
+                { id: 'video', label: 'Video', Icon: Video },
+                { id: 'image', label: 'Photo', Icon: ImageIcon },
+                { id: 'audio', label: 'Sound', Icon: Music },
+              ] as const).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPlaceKind(id)}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 py-2 text-xs font-semibold ${placeKind === id ? 'hzf-glass-pill-active' : 'bg-white/10 text-white hover:bg-white/15'}`}
+                >
+                  <Icon className="h-3.5 w-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'end')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+                → Same Layer (End)
+              </button>
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'start')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+                ← Same Layer (Start)
+              </button>
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'playhead')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+                │ Same Layer (Playhead)
+              </button>
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'marker')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+                ⚑ Same Layer (Marker)
+              </button>
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'above')} className="hzf-glass-pill-active cursor-pointer rounded-xl px-3 py-2.5 text-left font-bold">
+                ↑ New Layer Above
+              </button>
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'below')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+                ↓ New Layer Below
+              </button>
+            </div>
+
+            <button type="button" onClick={() => handleSmartPlace(placeKind, 'replace')} className="cursor-pointer rounded-xl bg-white/10 py-2 text-center text-[11px] font-semibold text-white hover:bg-white/15">
+              ↻ Replace Current {placeKind}
+            </button>
+
+            <div className="flex gap-2 border-t border-white/15 pt-2.5">
+              <button
+                type="button"
+                onClick={() => { addTextLayer('New Title'); setAddMenuOpen(false); flashTip('Added text layer'); }}
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-[11px] font-semibold text-white hover:bg-white/15"
+              >
+                <Type className="h-3.5 w-3.5" /> + Text Layer
+              </button>
+              <button
+                type="button"
+                onClick={() => { addSubtitleCue(currentTime, 2.5, 'New caption'); setAddMenuOpen(false); flashTip('Added subtitle cue'); }}
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-[11px] font-semibold text-white hover:bg-white/15"
+              >
+                <Plus className="h-3.5 w-3.5" /> + Subtitle
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Solid Dark-Glass Long-press / Right-click Context Menu */}
       {ctxMenu && (
-        <div className="fixed inset-0 z-50" onClick={() => setCtxMenu(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="hzf-glass-card fixed flex w-48 flex-col gap-1 p-1.5 text-[11px] shadow-2xl" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
-            <div className="px-2 py-0.5 text-[9.5px] font-bold opacity-70">{ctxMenu.row.label}</div>
-            <button type="button" onClick={() => { splitAtTime(currentTime, totalDur); setCtxMenu(null); }} className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left">
-              <Scissors className="h-3 w-3" /> Split at {currentTime.toFixed(1)}s
+        <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setCtxMenu(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="fixed flex w-52 flex-col gap-1.5 p-2.5 text-[11px] text-white" style={{ ...POPOVER_SURFACE, left: ctxMenu.x, top: ctxMenu.y }}>
+            <div className="px-2 py-0.5 text-[10px] font-bold text-white/60">{ctxMenu.row.label}</div>
+            <button type="button" onClick={() => { splitAtTime(currentTime, totalDur); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+              <Scissors className="h-3.5 w-3.5" /> Split at {currentTime.toFixed(1)}s
             </button>
             <button
               type="button"
@@ -1189,27 +1203,31 @@ export function SmartTimeline() {
                 createCustomLayer(k, 'above', currentTime);
                 setCtxMenu(null);
               }}
-              className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left"
+              className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15"
             >
-              <ArrowUp className="h-3 w-3" /> New Layer Above
+              <ArrowUp className="h-3.5 w-3.5" /> New Layer Above
             </button>
-            {ctxMenu.row.isCustom && (
-              <button type="button" onClick={() => { removeCustomLayer(ctxMenu.row.rowKey); setCtxMenu(null); }} className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left text-red-400">
-                <Trash2 className="h-3 w-3" /> Remove Layer
-              </button>
-            )}
             {ctxMenu.segId && (
-              <button type="button" onClick={() => { toggleSegmentDeleted(ctxMenu.segId!, totalDur); setCtxMenu(null); }} className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left">
-                <Trash2 className="h-3 w-3" /> Cut / Restore
+              <button type="button" onClick={() => { toggleSegmentDeleted(ctxMenu.segId!, totalDur); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+                <Trash2 className="h-3.5 w-3.5" /> Cut / Restore Piece
               </button>
             )}
-            <button type="button" onClick={() => { setOffsetForRow(ctxMenu.row.rowKey, 0); setCtxMenu(null); }} className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left">
-              <RotateCcw className="h-3 w-3" /> Reset Offset
+            <button type="button" onClick={() => { setOffsetForRow(ctxMenu.row.rowKey, 0); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+              <RotateCcw className="h-3.5 w-3.5" /> Reset Offset
             </button>
-            <button type="button" onClick={() => { setAvLinked((v) => !v); setCtxMenu(null); }} className="hzf-glass-pill flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left">
-              {avLinked ? <Unlink2 className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}
+            <button type="button" onClick={() => { setAvLinked((v) => !v); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+              {avLinked ? <Unlink2 className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
               {avLinked ? 'Unlink A/V' : 'Link A/V'}
             </button>
+            {ctxMenu.row.isCustom ? (
+              <button type="button" onClick={() => { removeCustomLayer(ctxMenu.row.rowKey); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-red-500/20 px-2.5 py-2 text-left text-red-300 hover:bg-red-500/30">
+                <Trash2 className="h-3.5 w-3.5" /> Remove Layer
+              </button>
+            ) : !ctxMenu.row.isEmpty && (ctxMenu.row.target === 'video' || ctxMenu.row.target === 'audio' || ctxMenu.row.target === 'image') ? (
+              <button type="button" onClick={() => { removeMediaFromTimeline(ctxMenu.row.target as MediaKind); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-red-500/20 px-2.5 py-2 text-left text-red-300 hover:bg-red-500/30">
+                <Trash2 className="h-3.5 w-3.5" /> Remove from Timeline
+              </button>
+            ) : null}
           </div>
         </div>
       )}
