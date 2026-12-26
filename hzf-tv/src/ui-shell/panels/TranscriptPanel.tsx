@@ -1,14 +1,30 @@
-import { Cpu, Download, Mic, MicOff, Pause, Play, Plus, Sparkles, Trash2, Type, Upload } from 'lucide-react';
+import {
+  Cpu,
+  Download,
+  Mic,
+  MicOff,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Trash2,
+  Type,
+  Upload,
+} from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
+import { IosColorPicker } from '../../components/IosColorPicker';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { IosColorPicker } from '../../components/IosColorPicker';
 import { useTimelineStore } from '../../stores/timelineStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { BlendModeValue } from '../../types/studio';
 import { transcribeAudio } from '../../utils/transcribe';
 
-function fmt(sec: number) { return `${Math.max(0, sec).toFixed(1)}s`; }
+function fmt(sec: number) {
+  return `${Math.max(0, sec).toFixed(1)}s`;
+}
 
 function toSrtTime(sec: number) {
   const s = Math.max(0, sec);
@@ -44,18 +60,49 @@ const WHISPER_MODELS = [
   { id: 'onnx-community/whisper-large-v3-turbo', label: 'Studio Pro', note: '~560 MB · Strong device' },
 ];
 
-const SUB_PRESETS: { id: string; label: string; glassBlurPx: number; glassOpacity: number; blendMode: BlendModeValue; opacity: number; fill: number; color: string }[] = [
+const SUB_PRESETS: {
+  id: string;
+  label: string;
+  glassBlurPx: number;
+  glassOpacity: number;
+  blendMode: BlendModeValue;
+  opacity: number;
+  fill: number;
+  color: string;
+}[] = [
   { id: 'clean', label: 'Clean', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
   { id: 'dark-pill', label: 'Dark Pill', glassBlurPx: 6, glassOpacity: 0.72, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
   { id: 'frosted', label: 'Frosted', glassBlurPx: 20, glassOpacity: 0.38, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
+  { id: 'cinema', label: 'Cinema', glassBlurPx: 0, glassOpacity: 0, blendMode: 'normal', opacity: 96, fill: 100, color: '#F5E6B3' },
   { id: 'bold-box', label: 'Bold Box', glassBlurPx: 0, glassOpacity: 0.88, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFFFFF' },
+  { id: 'gold-pop', label: 'Gold Pop', glassBlurPx: 8, glassOpacity: 0.65, blendMode: 'normal', opacity: 100, fill: 100, color: '#FFD60A' },
+  { id: 'editorial', label: 'Editorial', glassBlurPx: 14, glassOpacity: 0.25, blendMode: 'normal', opacity: 100, fill: 100, color: '#F5F5F7' },
+  { id: 'soft-min', label: 'Soft Min', glassBlurPx: 4, glassOpacity: 0.16, blendMode: 'normal', opacity: 92, fill: 100, color: '#E5E5EA' },
 ];
 
-const CREATOR_FONTS = ['Inter', 'Montserrat', 'Poppins', 'Bebas Neue', 'Anton', 'Oswald', 'Playfair Display', 'Space Grotesk', 'Noto Nastaliq Urdu'];
+const CREATOR_FONTS = [
+  'Inter',
+  'Montserrat',
+  'Poppins',
+  'Bebas Neue',
+  'Anton',
+  'Oswald',
+  'Playfair Display',
+  'Space Grotesk',
+  'DM Sans',
+  'Plus Jakarta Sans',
+  'Archivo Black',
+  'Syne',
+  'Cormorant Garamond',
+  'Noto Nastaliq Urdu',
+];
 
 const TEXT_ANIMATIONS: { id: 'none' | 'fade' | 'slideUp' | 'pop' | 'zoomIn'; label: string }[] = [
-  { id: 'none', label: 'None' }, { id: 'fade', label: 'Fade In' }, { id: 'slideUp', label: 'Slide Up' },
-  { id: 'pop', label: 'Pop' }, { id: 'zoomIn', label: 'Zoom In' },
+  { id: 'none', label: 'None' },
+  { id: 'fade', label: 'Fade In' },
+  { id: 'slideUp', label: 'Slide Up' },
+  { id: 'pop', label: 'Pop' },
+  { id: 'zoomIn', label: 'Zoom In' },
 ];
 
 function loadGoogleFont(name: string) {
@@ -80,6 +127,7 @@ export function TranscriptPanel() {
   const activeAudioId = useProjectStore((s) => s.activeAudioId);
 
   const tracks = useTimelineStore((s) => s.tracks);
+  const preview = useTimelineStore((s) => s.layerPreview);
   const subtitleCues = useTimelineStore((s) => s.subtitleCues);
   const timedSubsEnabled = useTimelineStore((s) => s.timedSubsEnabled);
   const updateLayerPreview = useTimelineStore((s) => s.updateLayerPreview);
@@ -117,6 +165,7 @@ export function TranscriptPanel() {
   const [wordsPerLine, setWordsPerLine] = useState(4);
 
   const isLocked = (subTrack?.locked ?? false) || brandLocked;
+  const boxOn = preview.glassOpacity > 0.02;
 
   const applySubPreset = (p: typeof SUB_PRESETS[number]) => {
     if (isLocked) return;
@@ -126,6 +175,26 @@ export function TranscriptPanel() {
     setSubColor(p.color);
   };
 
+  const handleToggleBox = () => {
+    if (isLocked) return;
+    if (boxOn) {
+      updateLayerPreview({ glassBlurPx: 0, glassOpacity: 0 }, 'Caption box off');
+    } else {
+      updateLayerPreview({ glassBlurPx: 10, glassOpacity: 0.6 }, 'Caption box on');
+    }
+  };
+
+  const handleDefaultStyle = () => {
+    if (isLocked) return;
+    setActivePreset('clean');
+    updateLayerPreview({ glassBlurPx: 0, glassOpacity: 0 }, 'Reset caption style');
+    updateTrackBlend('trk-subtitle', { blendMode: 'normal', opacity: 100, fill: 100 });
+    setSubColor('#FFFFFF');
+    setCaptionFont('Inter');
+    setSubAnimation('none');
+    setAutoStatus('Caption style reset to default.');
+  };
+
   const applyFont = (name: string) => {
     loadGoogleFont(name);
     setCaptionFont(name);
@@ -133,9 +202,12 @@ export function TranscriptPanel() {
   };
 
   const handleTranscribeAudio = async () => {
-    if (!mediaUrl) { setAutoStatus('Import a video or audio clip first (+ Import at top).'); return; }
+    if (!mediaUrl) {
+      setAutoStatus('Import a video or audio clip first (+ Import at top).');
+      return;
+    }
     setBusy(true);
-    setAutoStatus('Preparing in-browser speech model…');
+    setAutoStatus('Preparing in-browser Whisper model…');
     try {
       const chunks = await transcribeAudio(mediaUrl, whisperModel, (_pct, label) => setAutoStatus(label));
       if (chunks.length > 0) {
@@ -147,7 +219,7 @@ export function TranscriptPanel() {
         setAutoStatus('No clear speech detected in this clip.');
       }
     } catch (err: any) {
-      setAutoStatus(`Could not load model (${err?.message || 'network blocked'}). Try Voice Mic or Paste Script.`);
+      setAutoStatus(`Could not load model (${err?.message || 'network blocked'}). Try Mic or Paste Script.`);
     } finally {
       setBusy(false);
     }
@@ -162,7 +234,10 @@ export function TranscriptPanel() {
     }
     const w = window as any;
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) { setAutoStatus('Live mic needs Chrome.'); return; }
+    if (!SpeechRec) {
+      setAutoStatus('Live mic needs Chrome.');
+      return;
+    }
     try {
       const recog = new SpeechRec();
       recog.continuous = true;
@@ -174,12 +249,15 @@ export function TranscriptPanel() {
           setAutoStatus(`Added: "${spoken}"`);
         }
       };
-      recog.onerror = () => { setListening(false); setAutoStatus('Mic permission denied.'); };
+      recog.onerror = () => {
+        setListening(false);
+        setAutoStatus('Mic permission denied.');
+      };
       recog.onend = () => setListening(false);
       recogRef.current = recog;
       recog.start();
       setListening(true);
-      setAutoStatus('Listening… (Chrome sends mic audio to Google — not offline)');
+      setAutoStatus('Listening… (Chrome sends mic audio to Google — not offline/private)');
     } catch {
       setListening(false);
       setAutoStatus('Could not start mic.');
@@ -188,7 +266,10 @@ export function TranscriptPanel() {
 
   const handleBuildFromScript = () => {
     const words = scriptText.trim().split(/\s+/).filter(Boolean);
-    if (!words.length) { setAutoStatus('Paste some text first.'); return; }
+    if (!words.length) {
+      setAutoStatus('Paste some text first.');
+      return;
+    }
     const size = Math.max(1, wordsPerLine);
     const chunks: string[] = [];
     for (let i = 0; i < words.length; i += size) chunks.push(words.slice(i, i + size).join(' '));
@@ -196,7 +277,7 @@ export function TranscriptPanel() {
     clearSubtitleCues();
     chunks.forEach((line, i) => addSubtitleCue(i * per, per, line));
     setTimedSubsEnabled(true);
-    setAutoStatus(`Created ${chunks.length} timed lines from script (no AI, evenly spaced).`);
+    setAutoStatus(`Created ${chunks.length} evenly spaced lines from script (no AI).`);
   };
 
   const handleFontUpload = (e: ChangeEvent<HTMLInputElement>) => {
@@ -205,7 +286,11 @@ export function TranscriptPanel() {
     const name = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '') || 'CustomFont';
     const face = new FontFace(name, `url(${URL.createObjectURL(file)})`);
     face.load()
-      .then((f) => { document.fonts.add(f); setCaptionFont(name); setAutoStatus(`Loaded font: ${name}`); })
+      .then((f) => {
+        document.fonts.add(f);
+        setCaptionFont(name);
+        setAutoStatus(`Loaded font: ${name}`);
+      })
       .catch(() => setAutoStatus('Use .ttf, .otf, or .woff2.'));
     e.target.value = '';
   };
@@ -216,7 +301,10 @@ export function TranscriptPanel() {
     const reader = new FileReader();
     reader.onload = () => {
       const parsed = parseSrt(String(reader.result || ''));
-      if (!parsed.length) { setAutoStatus('No valid cues in .SRT.'); return; }
+      if (!parsed.length) {
+        setAutoStatus('No valid cues in .SRT.');
+        return;
+      }
       clearSubtitleCues();
       parsed.forEach((c) => addSubtitleCue(c.start, c.end - c.start, c.text));
       setTimedSubsEnabled(true);
@@ -227,8 +315,13 @@ export function TranscriptPanel() {
   };
 
   const handleExportSrt = () => {
-    if (!subtitleCues.length) { setAutoStatus('Add captions before exporting .SRT.'); return; }
-    const content = subtitleCues.map((c, i) => `${i + 1}\n${toSrtTime(c.start)} --> ${toSrtTime(c.end)}\n${c.text}`).join('\n\n');
+    if (!subtitleCues.length) {
+      setAutoStatus('Add captions before exporting .SRT.');
+      return;
+    }
+    const content = subtitleCues
+      .map((c, i) => `${i + 1}\n${toSrtTime(c.start)} --> ${toSrtTime(c.end)}\n${c.text}`)
+      .join('\n\n');
     const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -246,15 +339,30 @@ export function TranscriptPanel() {
           </button>
           <span className="font-mono text-[11px] font-semibold tabular-nums">{fmt(currentTime)} / {fmt(duration)}</span>
         </div>
+        <button
+          type="button"
+          disabled={isLocked}
+          onClick={handleDefaultStyle}
+          title="Reset caption style to default"
+          className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold cursor-pointer disabled:opacity-45"
+        >
+          <RotateCcw className="h-3 w-3" /> Default
+        </button>
       </div>
 
       <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 font-bold"><Sparkles className="h-3.5 w-3.5" /> Auto-Captions (Free, On-Device)</span>
+          <span className="inline-flex items-center gap-1 font-bold">
+            <Sparkles className="h-3.5 w-3.5" /> Auto-Captions
+          </span>
           <div className="flex gap-1">
             {([{ id: 'audio', label: 'Audio' }, { id: 'mic', label: 'Mic' }, { id: 'script', label: 'Script' }] as const).map((m) => (
-              <button key={m.id} type="button" onClick={() => setAutoMode(m.id)}
-                className={`px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${autoMode === m.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setAutoMode(m.id)}
+                className={`px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${autoMode === m.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+              >
                 {m.label}
               </button>
             ))}
@@ -264,42 +372,76 @@ export function TranscriptPanel() {
         {autoMode === 'audio' && (
           <>
             <p className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
-              Whisper runs privately in your browser. Model downloads once & is cached. Runs in a background worker so the UI stays smooth.
+              Whisper AI runs privately in your browser (downloads once &amp; caches). Runs on the main thread, so the screen may briefly pause while transcribing.
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {WHISPER_MODELS.map((m) => (
-                <button key={m.id} type="button" onClick={() => setWhisperModel(m.id)}
-                  className={`flex flex-col items-center px-2 py-1.5 text-[10px] cursor-pointer ${whisperModel === m.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setWhisperModel(m.id)}
+                  className={`flex flex-col items-center px-2 py-1.5 text-[10px] cursor-pointer ${whisperModel === m.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+                >
                   <span className="font-bold">{m.label}</span>
                   <span className="text-[9px] opacity-80">{m.note}</span>
                 </button>
               ))}
             </div>
-            <button type="button" disabled={busy} onClick={handleTranscribeAudio}
-              className="hzf-glass-pill-active inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-bold cursor-pointer disabled:opacity-50">
-              <Cpu className="h-3.5 w-3.5" />{busy ? 'Generating…' : 'Generate Subtitles from Audio'}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleTranscribeAudio}
+              className="hzf-glass-pill-active inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              {busy ? 'Generating…' : 'Generate Subtitles from Audio'}
             </button>
           </>
         )}
 
         {autoMode === 'mic' && (
-          <button type="button" onClick={handleToggleMic}
-            className="hzf-glass-pill-active inline-flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-bold cursor-pointer">
-            {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-            {listening ? 'Stop Live Mic' : 'Start Live Mic (uses Google, online)'}
-          </button>
+          <>
+            <p className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
+              Uses Chrome&apos;s Web Speech API — sends mic audio to Google servers (not offline or private).
+            </p>
+            <button
+              type="button"
+              onClick={handleToggleMic}
+              className="hzf-glass-pill-active inline-flex items-center justify-center gap-1.5 py-2.5 text-[11px] font-bold cursor-pointer"
+            >
+              {listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+              {listening ? 'Stop Live Mic' : 'Start Live Mic (Google Cloud)'}
+            </button>
+          </>
         )}
 
         {autoMode === 'script' && (
           <div className="flex flex-col gap-2">
-            <textarea rows={3} value={scriptText} onChange={(e) => setScriptText(e.target.value)}
-              placeholder="Paste script to split into timed lines (no AI)..." className="px-2.5 py-2 text-xs" />
+            <p className="text-[10px]" style={{ color: 'var(--hzf-text-muted)' }}>
+              Not AI — splits pasted text into evenly spaced lines across your clip length.
+            </p>
+            <textarea
+              rows={3}
+              value={scriptText}
+              onChange={(e) => setScriptText(e.target.value)}
+              placeholder="Paste script to split into timed lines..."
+              className="px-2.5 py-2 text-xs"
+            />
             <div className="flex items-center justify-between gap-2">
               <label className="flex items-center gap-1.5 text-[10px]">
                 <span style={{ color: 'var(--hzf-text-muted)' }}>Words/line:</span>
-                <input type="number" min={1} max={12} value={wordsPerLine} onChange={(e) => setWordsPerLine(Number(e.target.value))} className="w-12 px-1.5 py-0.5 text-center" />
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={wordsPerLine}
+                  onChange={(e) => setWordsPerLine(Number(e.target.value))}
+                  className="w-12 px-1.5 py-0.5 text-center"
+                />
               </label>
-              <button type="button" onClick={handleBuildFromScript} className="hzf-glass-pill-active px-3 py-1.5 text-[11px] font-bold cursor-pointer">Create Timed Lines</button>
+              <button type="button" onClick={handleBuildFromScript} className="hzf-glass-pill-active px-3 py-1.5 text-[11px] font-bold cursor-pointer">
+                Create Timed Lines
+              </button>
             </div>
           </div>
         )}
@@ -309,7 +451,9 @@ export function TranscriptPanel() {
 
       <div className="hzf-glass-card flex flex-col gap-2 p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 font-bold"><Type className="h-3.5 w-3.5" /> Fonts ({customFont})</span>
+          <span className="inline-flex items-center gap-1 font-bold">
+            <Type className="h-3.5 w-3.5" /> Fonts ({customFont})
+          </span>
           <div className="flex items-center gap-1.5">
             <IosColorPicker label="Text" value={subColor} onChange={setSubColor} defaultValue="#FFFFFF" align="right" title="Subtitle color" />
             <button type="button" onClick={() => fontInputRef.current?.click()} className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold cursor-pointer">
@@ -320,8 +464,13 @@ export function TranscriptPanel() {
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {CREATOR_FONTS.map((f) => (
-            <button key={f} type="button" onClick={() => applyFont(f)} style={{ fontFamily: `"${f}", sans-serif` }}
-              className={`shrink-0 px-2.5 py-1 text-[10px] cursor-pointer ${customFont === f ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+            <button
+              key={f}
+              type="button"
+              onClick={() => applyFont(f)}
+              style={{ fontFamily: `"${f}", sans-serif` }}
+              className={`shrink-0 px-2.5 py-1 text-[10px] cursor-pointer ${customFont === f ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            >
               {f}
             </button>
           ))}
@@ -331,23 +480,49 @@ export function TranscriptPanel() {
       <div className="hzf-glass-card flex shrink-0 flex-col gap-2 p-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="font-bold">Caption Styles</span>
-          <button type="button" onClick={() => { addTextLayer('New Title'); window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: 'text' })); }}
-            className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold cursor-pointer">
-            <Plus className="h-3 w-3" /> Text Layer
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={isLocked}
+              onClick={handleToggleBox}
+              title="Toggle background box behind captions"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold cursor-pointer disabled:opacity-45 ${boxOn ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            >
+              <Square className="h-2.5 w-2.5" /> Box: {boxOn ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                addTextLayer('New Title');
+                window.dispatchEvent(new CustomEvent('hzf-select-layer', { detail: 'text' }));
+              }}
+              className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
+            >
+              <Plus className="h-3 w-3" /> Text Layer
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-4 gap-1.5">
           {SUB_PRESETS.map((p) => (
-            <button key={p.id} type="button" disabled={isLocked} onClick={() => applySubPreset(p)}
-              className={`px-1.5 py-2 text-[10px] font-bold cursor-pointer disabled:opacity-45 ${activePreset === p.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+            <button
+              key={p.id}
+              type="button"
+              disabled={isLocked}
+              onClick={() => applySubPreset(p)}
+              className={`px-1.5 py-2 text-[10px] font-bold cursor-pointer disabled:opacity-45 ${activePreset === p.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            >
               {p.label}
             </button>
           ))}
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {TEXT_ANIMATIONS.map((a) => (
-            <button key={a.id} type="button" onClick={() => setSubAnimation(a.id)}
-              className={`shrink-0 px-2.5 py-1 text-[10px] font-semibold cursor-pointer ${activeAnim === a.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setSubAnimation(a.id)}
+              className={`shrink-0 px-2.5 py-1 text-[10px] font-semibold cursor-pointer ${activeAnim === a.id ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            >
               {a.label}
             </button>
           ))}
@@ -355,12 +530,18 @@ export function TranscriptPanel() {
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => setTimedSubsEnabled(true)}
-          className={`flex-1 py-1.5 text-[10px] font-bold cursor-pointer ${timedSubsEnabled ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+        <button
+          type="button"
+          onClick={() => setTimedSubsEnabled(true)}
+          className={`flex-1 py-1.5 text-[10px] font-bold cursor-pointer ${timedSubsEnabled ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+        >
           Timed Lines ({subtitleCues.length})
         </button>
-        <button type="button" onClick={() => setTimedSubsEnabled(false)}
-          className={`flex-1 py-1.5 text-[10px] font-bold cursor-pointer ${!timedSubsEnabled ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+        <button
+          type="button"
+          onClick={() => setTimedSubsEnabled(false)}
+          className={`flex-1 py-1.5 text-[10px] font-bold cursor-pointer ${!timedSubsEnabled ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+        >
           One Fixed Line
         </button>
       </div>
