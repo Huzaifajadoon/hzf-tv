@@ -32,6 +32,8 @@ html, body, #root { height: 100%; }
 
 body {
   margin: 0;
+  overflow-x: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background:
     radial-gradient(1200px 800px at 15% -10%, var(--hzf-bg-glow-1), transparent 60%),
     radial-gradient(1000px 700px at 110% 10%, var(--hzf-bg-glow-2), transparent 55%),
