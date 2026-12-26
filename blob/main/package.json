@@ -1,9 +1,9 @@
 {
   "name": "jadoon-agency-studio",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "100% Free DaVinci Resolve-style Liquid Glass browser video editor with open-source on-device AI audio separation, Whisper captions, and background removal.",
+  "description": "100% Free DaVinci Resolve-style Liquid Glass browser video editor with open-source on-device AI audio separation, Whisper captions, chroma key, background removal, and real canvas+audio export.",
   "scripts": {
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy"
