@@ -1380,16 +1380,56 @@ export function PreviewPanel() {
 
         // Render shapes onto export canvas
         const stageScale = W / 360;
+        const safeCanvasBlend = (mode?: string): GlobalCompositeOperation => {
+          if (!mode || mode === 'normal') return 'source-over';
+          if (mode === 'plus-lighter') return 'lighter';
+          const allowed = new Set<GlobalCompositeOperation>([
+            'source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+            'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference',
+            'exclusion', 'hue', 'saturation', 'color', 'luminosity', 'lighter',
+          ]);
+          return allowed.has(mode as GlobalCompositeOperation) ? (mode as GlobalCompositeOperation) : 'source-over';
+        };
         for (const sh of liveShapes) {
           const s = Math.max(16, sh.size) * stageScale;
           const sx = W * (0.5 + sh.x / 100);
           const sy = H * (0.5 + sh.y / 100);
+          const rotRad = ((sh.rotate ?? 0) * Math.PI) / 180;
+          const cT = Math.max(0, Math.min(45, sh.cropTop ?? 0)) / 100;
+          const cB = Math.max(0, Math.min(45, sh.cropBottom ?? 0)) / 100;
+          const cL = Math.max(0, Math.min(45, sh.cropLeft ?? 0)) / 100;
+          const cR = Math.max(0, Math.min(45, sh.cropRight ?? 0)) / 100;
+          const bw =
+            sh.kind === 'line' ? s * 1.4 :
+            sh.kind === 'arrow' ? s * 1.3 :
+            sh.kind === 'circle' ? s :
+            sh.kind === 'pill' ? s * 1.4 :
+            s * 1.2;
+          const bh =
+            sh.kind === 'line' ? Math.max(14 * stageScale, 14) :
+            sh.kind === 'arrow' ? s * 0.6 :
+            sh.kind === 'circle' ? s :
+            sh.kind === 'pill' ? s * 0.5 :
+            s * 0.72;
           ctx.save();
-          ctx.globalAlpha = Math.max(0, Math.min(1, sh.opacity / 100));
+          ctx.globalAlpha = Math.max(0, Math.min(1, (sh.opacity ?? 90) / 100));
+          ctx.globalCompositeOperation = safeCanvasBlend(sh.blendMode);
+          ctx.translate(sx, sy);
+          if (rotRad !== 0) ctx.rotate(rotRad);
+          if (cT > 0 || cB > 0 || cL > 0 || cR > 0) {
+            ctx.beginPath();
+            ctx.rect(
+              -bw / 2 + bw * cL,
+              -bh / 2 + bh * cT,
+              Math.max(1, bw * (1 - cL - cR)),
+              Math.max(1, bh * (1 - cT - cB)),
+            );
+            ctx.clip();
+          }
           ctx.fillStyle = sh.color;
           ctx.strokeStyle = sh.color;
           if (sh.kind === 'line') {
-            drawRoundedRect(ctx, sx - (s * 1.4) / 2, sy - 2 * stageScale, s * 1.4, 4 * stageScale, 999);
+            drawRoundedRect(ctx, -(s * 1.4) / 2, -2 * stageScale, s * 1.4, 4 * stageScale, 999);
             ctx.fill();
           } else if (sh.kind === 'arrow') {
             ctx.lineWidth = Math.max(3, 6 * stageScale);
@@ -1398,25 +1438,25 @@ export function PreviewPanel() {
             const halfW = (s * 1.3) / 2;
             const head = s * 0.28;
             ctx.beginPath();
-            ctx.moveTo(sx - halfW, sy);
-            ctx.lineTo(sx + halfW - head * 0.4, sy);
-            ctx.moveTo(sx + halfW - head, sy - head * 0.75);
-            ctx.lineTo(sx + halfW, sy);
-            ctx.lineTo(sx + halfW - head, sy + head * 0.75);
+            ctx.moveTo(-halfW, 0);
+            ctx.lineTo(halfW - head * 0.4, 0);
+            ctx.moveTo(halfW - head, -head * 0.75);
+            ctx.lineTo(halfW, 0);
+            ctx.lineTo(halfW - head, head * 0.75);
             ctx.stroke();
           } else if (sh.kind === 'circle') {
             ctx.beginPath();
-            ctx.arc(sx, sy, s / 2, 0, Math.PI * 2);
+            ctx.arc(0, 0, s / 2, 0, Math.PI * 2);
             ctx.fill();
           } else if (sh.kind === 'pill') {
             const pw = s * 1.4;
             const ph = s * 0.5;
-            drawRoundedRect(ctx, sx - pw / 2, sy - ph / 2, pw, ph, ph / 2);
+            drawRoundedRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
             ctx.fill();
           } else {
             const rw = s * 1.2;
             const rh = s * 0.72;
-            drawRoundedRect(ctx, sx - rw / 2, sy - rh / 2, rw, rh, sh.kind === 'rounded' ? 14 * stageScale : 2 * stageScale);
+            drawRoundedRect(ctx, -rw / 2, -rh / 2, rw, rh, sh.kind === 'rounded' ? 14 * stageScale : 2 * stageScale);
             ctx.fill();
           }
           ctx.restore();
@@ -2114,13 +2154,21 @@ if ((exportAbortRef.current as string) === 'cancel') {
 
           {shapes.map((sh) => {
             const s = Math.max(16, sh.size);
+            const rot = sh.rotate ?? 0;
+            const cT = Math.max(0, Math.min(45, sh.cropTop ?? 0));
+            const cR = Math.max(0, Math.min(45, sh.cropRight ?? 0));
+            const cB = Math.max(0, Math.min(45, sh.cropBottom ?? 0));
+            const cL = Math.max(0, Math.min(45, sh.cropLeft ?? 0));
+            const hasCrop = cT > 0 || cR > 0 || cB > 0 || cL > 0;
             const isSel = selectedShapeId === sh.id;
             const base: React.CSSProperties = {
               position: 'absolute',
               left: `${50 + sh.x}%`,
               top: `${50 + sh.y}%`,
-              transform: 'translate(-50%, -50%)',
-              opacity: sh.opacity / 100,
+              transform: `translate(-50%, -50%) rotate(${rot}deg)`,
+              opacity: (sh.opacity ?? 90) / 100,
+              mixBlendMode: (sh.blendMode || 'normal') as React.CSSProperties['mixBlendMode'],
+              clipPath: hasCrop ? `inset(${cT}% ${cR}% ${cB}% ${cL}%)` : undefined,
               pointerEvents: 'auto',
               touchAction: 'none',
               cursor: 'move',
