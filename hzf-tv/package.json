@@ -4,9 +4,7 @@
   "version": "0.1.0",
   "description": "Jadoon Agency — free, AI-powered, in-browser video editor",
   "type": "module",
-  "engines": {
-    "node": ">=20.19.0"
-  },
+  "engines": { "node": ">=20.19.0" },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
