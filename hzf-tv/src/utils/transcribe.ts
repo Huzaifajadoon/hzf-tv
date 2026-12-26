@@ -2,19 +2,27 @@ export interface CaptionChunk { start: number; end: number; text: string; }
 
 async function decodeTo16kMono(url: string): Promise<Float32Array> {
   const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not read audio data.');
   const arr = await res.arrayBuffer();
-  const AC = window.AudioContext || (window as any).webkitAudioContext;
+  const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AC();
-  const decoded = await ctx.decodeAudioData(arr);
-  const rate = 16000;
-  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * rate), rate);
-  const src = offline.createBufferSource();
-  src.buffer = decoded;
-  src.connect(offline.destination);
-  src.start(0);
-  const rendered = await offline.startRendering();
-  await ctx.close().catch(() => {});
-  return rendered.getChannelData(0);
+  try {
+    const decoded = await ctx.decodeAudioData(arr);
+    if (!Number.isFinite(decoded.duration) || decoded.duration <= 0) {
+      throw new Error('Audio clip has zero duration.');
+    }
+    const rate = 16000;
+    const frames = Math.max(1, Math.ceil(decoded.duration * rate));
+    const offline = new OfflineAudioContext(1, frames, rate);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    return rendered.getChannelData(0);
+  } finally {
+    await ctx.close().catch(() => {});
+  }
 }
 
 export async function transcribeAudio(
