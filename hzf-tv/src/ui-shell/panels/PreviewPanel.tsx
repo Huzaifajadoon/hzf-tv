@@ -1,3 +1,4 @@
+import { buildEqChain } from '../../utils/audioEngine';
 import {
   Download,
   Eye,
