@@ -4,16 +4,14 @@ import tailwindcss from '@tailwindcss/vite';
 
 const isolationHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
 };
 
 export default defineConfig({
   base: '/',
   plugins: [react(), tailwindcss()],
-  server: {
-    headers: isolationHeaders,
-  },
-  preview: {
-    headers: isolationHeaders,
-  },
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['@huggingface/transformers', 'onnxruntime-web'] },
+  server: { headers: isolationHeaders },
+  preview: { headers: isolationHeaders },
 });
