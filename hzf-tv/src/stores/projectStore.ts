@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { MediaAssetStub } from '../types/studio';
+import { useMediaEffectsStore } from './mediaEffectsStore';
 import { usePlaybackStore } from './playbackStore';
+import { useTimelineStore } from './timelineStore';
+import { useLayerTransformStore } from './transformStore';
 
 export interface MediaItem extends MediaAssetStub {
   isLocal?: boolean;
@@ -189,6 +192,20 @@ export const useProjectStore = create<ProjectState>()(
       addAssetStub: (asset) => set((s) => ({ assets: [asset, ...s.assets] })),
 
       addMediaItem: (item, blob) => {
+        // Always start every newly imported file at clean default settings
+        if (item.type === 'video') {
+          useLayerTransformStore.getState().resetLayer('video');
+          useTimelineStore.getState().resetCropMask('video');
+          useTimelineStore.getState().setVideoFit('contain');
+          useMediaEffectsStore.getState().resetColor();
+          useMediaEffectsStore.getState().resetTransition();
+        } else if (item.type === 'image') {
+          useLayerTransformStore.getState().resetLayer('image');
+          useTimelineStore.getState().resetCropMask('image');
+        } else if (item.type === 'audio') {
+          useMediaEffectsStore.getState().resetAudio();
+        }
+
         set((s) => ({
           assets: [item, ...s.assets],
           activeVideoId: item.type === 'video' ? item['id'] : s.activeVideoId,
