@@ -249,9 +249,13 @@ export function TranscriptPanel() {
           setAutoStatus(`Added: "${spoken}"`);
         }
       };
-      recog.onerror = () => {
+      recog.onerror = (ev: { error?: string }) => {
         setListening(false);
-        setAutoStatus('Mic permission denied.');
+        const code = ev?.error;
+        if (code === 'no-speech') setAutoStatus('No speech detected — try speaking closer to the mic.');
+        else if (code === 'network') setAutoStatus('Speech service network error — check connection.');
+        else if (code === 'audio-capture') setAutoStatus('No microphone found.');
+        else setAutoStatus('Mic permission denied.');
       };
       recog.onend = () => setListening(false);
       recogRef.current = recog;
@@ -273,7 +277,7 @@ export function TranscriptPanel() {
     const size = Math.max(1, wordsPerLine);
     const chunks: string[] = [];
     for (let i = 0; i < words.length; i += size) chunks.push(words.slice(i, i + size).join(' '));
-    const per = Math.max(1, duration / chunks.length);
+    const per = Math.max(0.25, duration / chunks.length);
     clearSubtitleCues();
     chunks.forEach((line, i) => addSubtitleCue(i * per, per, line));
     setTimedSubsEnabled(true);
@@ -284,14 +288,16 @@ export function TranscriptPanel() {
     const file = e.target.files?.[0];
     if (!file) return;
     const name = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '') || 'CustomFont';
-    const face = new FontFace(name, `url(${URL.createObjectURL(file)})`);
+    const fontUrl = URL.createObjectURL(file);
+    const face = new FontFace(name, `url(${fontUrl})`);
     face.load()
       .then((f) => {
         document.fonts.add(f);
         setCaptionFont(name);
         setAutoStatus(`Loaded font: ${name}`);
       })
-      .catch(() => setAutoStatus('Use .ttf, .otf, or .woff2.'));
+      .catch(() => setAutoStatus('Use .ttf, .otf, or .woff2.'))
+      .finally(() => URL.revokeObjectURL(fontUrl));
     e.target.value = '';
   };
 
@@ -439,8 +445,8 @@ export function TranscriptPanel() {
                   className="w-12 px-1.5 py-0.5 text-center"
                 />
               </label>
-              <button type="button" onClick={handleBuildFromScript} className="hzf-glass-pill-active px-3 py-1.5 text-[11px] font-bold cursor-pointer">
-                Create Timed Lines
+              <button type="button" onClick={handleBuildFromScript} className="hzf-glass-pill-active shrink-0 whitespace-nowrap px-3 py-1.5 text-[11px] font-bold cursor-pointer">
+                Build Lines
               </button>
             </div>
           </div>
@@ -462,7 +468,7 @@ export function TranscriptPanel() {
             <input ref={fontInputRef} type="file" accept=".ttf,.otf,.woff,.woff2" onChange={handleFontUpload} className="hidden" />
           </div>
         </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-1.5 pb-0.5">
           {CREATOR_FONTS.map((f) => (
             <button
               key={f}
@@ -486,7 +492,7 @@ export function TranscriptPanel() {
               disabled={isLocked}
               onClick={handleToggleBox}
               title="Toggle background box behind captions"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold cursor-pointer disabled:opacity-45 ${boxOn ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-0.5 text-[10px] font-semibold cursor-pointer disabled:opacity-45 ${boxOn ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
             >
               <Square className="h-2.5 w-2.5" /> Box: {boxOn ? 'On' : 'Off'}
             </button>
@@ -498,11 +504,11 @@ export function TranscriptPanel() {
               }}
               className="hzf-glass-pill inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold cursor-pointer"
             >
-              <Plus className="h-3 w-3" /> Text Layer
+              <Plus className="h-3 w-3" /> Text
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {SUB_PRESETS.map((p) => (
             <button
               key={p.id}
@@ -515,7 +521,7 @@ export function TranscriptPanel() {
             </button>
           ))}
         </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-1.5 pb-0.5">
           {TEXT_ANIMATIONS.map((a) => (
             <button
               key={a.id}
