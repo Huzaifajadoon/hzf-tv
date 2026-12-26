@@ -948,6 +948,7 @@ export function SmartTimeline() {
                                 className="flex h-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border px-1 text-[9px] font-semibold backdrop-blur-[1px]"
                                 style={{
                                   width: `${Math.max(4, pct)}%`,
+                                  borderRadius: '7px',
                                   opacity: seg.deleted ? 0.35 : 0.92,
                                   borderColor: segSel ? '#FFFFFF' : `${row.color}AA`,
                                   backgroundColor: seg.deleted ? 'rgba(255,59,48,0.8)' : `${row.color}40`,
