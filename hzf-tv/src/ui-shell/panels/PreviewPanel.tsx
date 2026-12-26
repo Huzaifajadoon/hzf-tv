@@ -282,9 +282,40 @@ export function PreviewPanel() {
   const transforms = useLayerTransformStore((s) => s.transforms);
   const setTransform = useLayerTransformStore((s) => s.setTransform);
   const resetLayer = useLayerTransformStore((s) => s.resetLayer);
-  const colorGrade = useMediaEffectsStore((s) => s.color);
+    const colorGrade = useMediaEffectsStore((s) => s.color);
+  const transition = useMediaEffectsStore((s) => s.transition);
   const audioMix = useMediaEffectsStore((s) => s.audio);
   const colorFilterCss = buildColorCssFilter(colorGrade);
+
+  // Compute live In/Out Transition modifiers (opacity, xOffset, scale, flash brightness)
+  const trDur = Math.max(0.2, Math.min(2, transition.durationSec || 0.5));
+  const safeTotalDur = Math.max(0.5, duration || 15);
+  let trOpacity = 1;
+  let trShiftX = 0;
+  let trScale = 1;
+  let trFlash = 1;
+  if (transition.inType !== 'none' && currentTime < trDur) {
+    const p = Math.max(0, Math.min(1, currentTime / trDur));
+    if (transition.inType === 'fade' || transition.inType === 'dissolve') trOpacity *= p;
+    if (transition.inType === 'slideLeft') { trShiftX += (1 - p) * 28; trOpacity *= Math.min(1, p * 1.4); }
+    if (transition.inType === 'slideRight') { trShiftX -= (1 - p) * 28; trOpacity *= Math.min(1, p * 1.4); }
+    if (transition.inType === 'zoomIn') { trScale *= 1.18 - 0.18 * p; trOpacity *= p; }
+    if (transition.inType === 'zoomOut') { trScale *= 0.85 + 0.15 * p; trOpacity *= p; }
+    if (transition.inType === 'flash') { trFlash = 1 + (1 - p) * 1.4; }
+  }
+  if (transition.outType !== 'none' && currentTime > safeTotalDur - trDur) {
+    const p = Math.max(0, Math.min(1, (safeTotalDur - currentTime) / trDur));
+    if (transition.outType === 'fade' || transition.outType === 'dissolve') trOpacity *= p;
+    if (transition.outType === 'slideLeft') { trShiftX -= (1 - p) * 28; trOpacity *= Math.min(1, p * 1.4); }
+    if (transition.outType === 'slideRight') { trShiftX += (1 - p) * 28; trOpacity *= Math.min(1, p * 1.4); }
+    if (transition.outType === 'zoomIn') { trScale *= 1 + (1 - p) * 0.18; trOpacity *= p; }
+    if (transition.outType === 'zoomOut') { trScale *= 1 - (1 - p) * 0.15; trOpacity *= p; }
+    if (transition.outType === 'flash') { trFlash = Math.max(trFlash, 1 + (1 - p) * 1.4); }
+  }
+  const activeVideoFilterCss = trFlash > 1.02
+    ? `${colorFilterCss === 'none' ? '' : colorFilterCss + ' '}brightness(${trFlash.toFixed(2)})`
+    : colorFilterCss;
+
   const keyframes = useKeyframeStore((s) => s.keyframes);
   const shapes = useKeyframeStore((s) => s.shapes);
   const updateShape = useKeyframeStore((s) => s.updateShape);
