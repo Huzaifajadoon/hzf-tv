@@ -2712,7 +2712,7 @@
             const gain = expAudioCtx.createGain();
             gain.gain.value = (ac.props.volume ?? 100) / 100;
             srcNode.connect(gain).connect(dest);
-            expAudioEls.push({ el, clip: ac, started: false });
+            expAudioEls.push({ el, gain, clip: ac, started: false });
           }
           dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
         } catch (_) {}
@@ -2721,16 +2721,33 @@
       const chunks = [];
       const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: exportRes === '1080p' ? 8_000_000 : 4_500_000 });
       rec.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-      rec.onstop = () => {
+      rec.onstop = async () => {
         expAudioEls.forEach(a => { try { a.el.pause(); } catch (_) {} });
         if (expAudioCtx) expAudioCtx.close().catch(() => {});
-        const blob = new Blob(chunks, { type: mimeType });
+        let outBlob = new Blob(chunks, { type: mimeType });
+        let outExt = ext;
+        if (exportFmt === 'mp4-h265' && outExt !== 'mp4') {
+          try {
+            $('exportStatusLabel').textContent = 'Transcoding to real MP4 H.265 (FFmpeg WASM)...';
+            const { FFmpeg } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js');
+            const { fetchFile } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js');
+            const ff = new FFmpeg();
+            await ff.load();
+            await ff.writeFile('in.webm', await fetchFile(outBlob));
+            await ff.exec(['-i', 'in.webm', '-c:v', 'libx265', '-preset', 'ultrafast', '-crf', '26', '-tag:v', 'hvc1', '-c:a', 'aac', 'out.mp4']);
+            const mp4Data = await ff.readFile('out.mp4');
+            outBlob = new Blob([mp4Data.buffer], { type: 'video/mp4' });
+            outExt = 'mp4';
+          } catch (_) {
+            showToast('FFmpeg WASM unavailable — saving WebM VP9 instead');
+          }
+        }
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `jadoon-agency-${exportRes}.${ext}`;
+        a.href = URL.createObjectURL(outBlob);
+        a.download = `jadoon-agency-${exportRes}.${outExt}`;
         a.click();
-        $('exportStatusLabel').textContent = `Downloaded .${ext.toUpperCase()} (${mimeType.split(';')[0]})`;
-        showToast(ext === 'webm' && exportFmt === 'mp4-h265' ? 'Browser lacks native HEVC mux — saved lossless WebM VP9!' : `Exported ${exportRes} .${ext.toUpperCase()}!`);
+        $('exportStatusLabel').textContent = `Downloaded .${outExt.toUpperCase()}`;
+        showToast(`Exported ${exportRes} .${outExt.toUpperCase()}!`);
         setTimeout(() => { $('exportProgressWrap').classList.add('hidden'); $('exportModal').classList.add('hidden'); }, 1200);
       };
 
@@ -2754,6 +2771,17 @@
           } else if (!inRange && item.started) {
             item.started = false;
             try { item.el.pause(); } catch (_) {}
+          }
+          if (inRange && item.gain) {
+            const baseVol = (item.clip.props.volume ?? 100) / 100;
+            const localT = t - item.clip.start;
+            const remainT = (item.clip.start + item.clip.dur) - t;
+            const fIn = item.clip.props.fadeIn || 0;
+            const fOut = item.clip.props.fadeOut || 0;
+            let env = 1;
+            if (fIn > 0 && localT < fIn) env *= clamp(localT / fIn, 0, 1);
+            if (fOut > 0 && remainT < fOut) env *= clamp(remainT / fOut, 0, 1);
+            try { item.gain.gain.value = baseVol * env; } catch (_) {}
           }
         });
 
@@ -2832,7 +2860,35 @@
               const mh = media.videoHeight || media.naturalHeight || off.height;
               const fit = Math.min((off.width * 0.92) / mw, (off.height * 0.92) / mh);
               const dw = mw * fit, dh = mh * fit;
-              ctx.drawImage(media, -dw / 2, -dh / 2, dw, dh);
+              const cr = Math.min(p.cornerRadius || 0, Math.min(dw, dh) / 2);
+              if (cr > 0 && ctx.roundRect) {
+                ctx.beginPath();
+                ctx.roundRect(-dw / 2, -dh / 2, dw, dh, cr * (off.width / 360));
+                ctx.clip();
+              }
+              if (p.chromaEnabled && clip.type === 'video' && media.readyState >= 2) {
+                const kc = document.createElement('canvas');
+                kc.width = Math.max(1, Math.round(dw / 2));
+                kc.height = Math.max(1, Math.round(dh / 2));
+                const kctx = kc.getContext('2d', { willReadFrequently: true });
+                kctx.drawImage(media, 0, 0, kc.width, kc.height);
+                const id = kctx.getImageData(0, 0, kc.width, kc.height);
+                const px = id.data;
+                const tol = p.chromaTol || 35;
+                const ratio = Math.max(1.05, 1.55 - (tol / 100) * 0.6);
+                const minDom = Math.max(55, 130 - tol);
+                const isBlue = p.chromaColor === 'blue';
+                for (let q = 0; q < px.length; q += 4) {
+                  const r = px[q], g = px[q+1], b = px[q+2];
+                  if (isBlue ? (b > minDom && b > r * ratio && b > g * ratio) : (g > minDom && g > r * ratio && g > b * ratio)) {
+                    px[q+3] = 0;
+                  }
+                }
+                kctx.putImageData(id, 0, 0);
+                ctx.drawImage(kc, -dw / 2, -dh / 2, dw, dh);
+              } else {
+                ctx.drawImage(media, -dw / 2, -dh / 2, dw, dh);
+              }
             }
           }
           ctx.restore();
@@ -3305,11 +3361,63 @@
       });
       $('runExportBtn').addEventListener('click', runExport);
 
-      // Keyboard shortcut Space to play/pause
+      // PC-only tooltips: strip title attributes on touch-only mobile devices
+      try {
+        if (window.matchMedia && window.matchMedia('(hover: none)').matches) {
+          document.querySelectorAll('[title]').forEach(el => el.removeAttribute('title'));
+        }
+      } catch (_) {}
+
+      // Autosave project settings (aspect, bgColor, fps, duration, markers)
+      const AUTOSAVE_KEY = 'ja_project_autosave_v1';
+      try {
+        const saved = localStorage.getItem(AUTOSAVE_KEY);
+        if (saved) {
+          const p = JSON.parse(saved);
+          if (p && p.aspect) state.aspect = p.aspect;
+          if (p && p.bgColor) state.bgColor = p.bgColor;
+          if (p && p.fps) state.fps = p.fps;
+        }
+      } catch (_) {}
+      setInterval(() => {
+        try {
+          localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+            aspect: state.aspect,
+            bgColor: state.bgColor,
+            fps: state.fps,
+            duration: state.duration,
+            markers: state.markers,
+            savedAt: Date.now()
+          }));
+        } catch (_) {}
+      }, 5000);
+
+      // Pro Keyboard Shortcuts (PC)
       window.addEventListener('keydown', (e) => {
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const k = e.key.toLowerCase();
         if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-        else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelectedClip();
+        else if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
+        else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); doRedo(); }
+        else if (k === 's') { e.preventDefault(); splitAtPlayhead(); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelectedClip(); }
+        else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const step = e.shiftKey ? 1 : (1 / state.fps);
+          state.playhead = clamp(state.playhead - step, 0, state.duration);
+          renderPlayhead(); renderStage();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          const step = e.shiftKey ? 1 : (1 / state.fps);
+          state.playhead = clamp(state.playhead + step, 0, state.duration);
+          renderPlayhead(); renderStage();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          state.playhead = 0; renderPlayhead(); renderStage();
+        } else if (e.key === 'Escape') {
+          document.querySelectorAll('[id$="Modal"]').forEach(m => m.classList.add('hidden'));
+        }
       });
 
       updateUndoBadges();
