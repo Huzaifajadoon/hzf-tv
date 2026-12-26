@@ -2040,7 +2040,7 @@ if ((exportAbortRef.current as string) === 'cancel') {
                 fontFamily: `"${tl.font || captionFont}", system-ui, sans-serif`,
                 color: tl.color || '#FFFFFF',
                 opacity: Math.max(0, Math.min(1, tl.opacity / 100)),
-                textShadow: '0 2px 12px rgba(0,0,0,0.5)',
+                textShadow: canvasBg.toLowerCase() === '#ffffff' || canvasBg.toLowerCase() === '#fff' ? 'none' : '0 2px 12px rgba(0,0,0,0.5)',
               }}
             >
               {tl.text}
@@ -2372,7 +2372,10 @@ if ((exportAbortRef.current as string) === 'cancel') {
               <div
                 className="absolute left-0 inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-black/75 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white shadow-md backdrop-blur-md"
                 style={{
-                  top: badgeInside ? 4 : -22,
+                  top: badgeInside ? 4 : -26,
+maxWidth: Math.max(84, selectionBox.width - 34),
+overflow: 'hidden',
+textOverflow: 'ellipsis',
                 }}
               >
                 {currentLocked && <Lock className="h-2.5 w-2.5" />}
@@ -2427,7 +2430,8 @@ if ((exportAbortRef.current as string) === 'cancel') {
                       }
                     }}
                     onPointerCancel={() => { rotateDragRef.current = null; }}
-                    className="pointer-events-auto absolute -top-9 left-1/2 flex h-6 w-6 -translate-x-1/2 cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing"
+                    className="pointer-events-auto absolute className={`pointer-events-auto absolute flex h-6 w-6 cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing ${selectionBox.width < 150 ? '-top-7 right-0' : '-top-10 left-1/2 -translate-x-1/2'}`}
+                    cursor-grab touch-none items-center justify-center rounded-full border border-white/80 bg-[#0A84FF] text-white shadow-lg active:cursor-grabbing"
                   >
                     <RotateCw className="h-3.5 w-3.5" />
                   </button>
