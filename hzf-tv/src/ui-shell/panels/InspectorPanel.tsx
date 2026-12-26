@@ -956,6 +956,16 @@ export function InspectorPanel() {
               </div>
               <label className="flex flex-col gap-1 text-[10px]">
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Transition Duration</span><span className="font-semibold tabular-nums">{transition.durationSec.toFixed(1)}s</span></div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={2}
+                  step={0.1}
+                  value={transition.durationSec}
+                  onChange={(e) => setTransition({ durationSec: Number(e.target.value) })}
+                  className="w-full"
+                />
+              </label>
             </div>
           </div>
         </AccordionSection>
