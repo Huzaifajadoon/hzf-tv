@@ -28,7 +28,7 @@ import { IosColorPicker } from '../../components/IosColorPicker';
 import { KeyframeControl } from '../../components/KeyframeControl';
 import { evaluateKeyframeValue, useKeyframeStore } from '../../stores/keyframeStore';
 import type { ShapeKind } from '../../stores/keyframeStore';
-import { AUDIO_PRESETS, COLOR_PRESETS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
+import { AUDIO_PRESETS, COLOR_PRESETS, TRANSITION_OPTIONS, useMediaEffectsStore } from '../../stores/mediaEffectsStore';
 import { usePlaybackStore } from '../../stores/playbackStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useTimelineStore } from '../../stores/timelineStore';
@@ -292,6 +292,9 @@ export function InspectorPanel() {
   const setColor = useMediaEffectsStore((s) => s.setColor);
   const applyColorPreset = useMediaEffectsStore((s) => s.applyColorPreset);
   const resetColor = useMediaEffectsStore((s) => s.resetColor);
+    const transition = useMediaEffectsStore((s) => s.transition);
+  const setTransition = useMediaEffectsStore((s) => s.setTransition);
+  const resetTransition = useMediaEffectsStore((s) => s.resetTransition);
 
   const audioMix = useMediaEffectsStore((s) => s.audio);
   const setAudio = useMediaEffectsStore((s) => s.setAudio);
@@ -888,11 +891,69 @@ export function InspectorPanel() {
               </label>
               <label className="flex flex-col gap-1 text-[10px]">
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Warm / Cool</span><span className="font-semibold tabular-nums">{colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span></div>
-                <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
+                            <div className="grid grid-cols-2 gap-2.5">
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Vignette</span><span className="font-semibold tabular-nums">{colorGrade.vignette}%</span></div>
+                <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Blur FX</span><span className="font-semibold tabular-nums">{(colorGrade.blur ?? 0).toFixed(1)}px</span></div>
+                <input type="range" min={0} max={20} step={0.5} value={colorGrade.blur ?? 0} onChange={(e) => setColor({ blur: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Grayscale</span><span className="font-semibold tabular-nums">{colorGrade.grayscale ?? 0}%</span></div>
+                <input type="range" min={0} max={100} value={colorGrade.grayscale ?? 0} onChange={(e) => setColor({ grayscale: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Hue Shift</span><span className="font-semibold tabular-nums">{colorGrade.hueShift ?? 0}°</span></div>
+                <input type="range" min={-180} max={180} value={colorGrade.hueShift ?? 0} onChange={(e) => setColor({ hueShift: Number(e.target.value) })} className="w-full" />
               </label>
             </div>
-            <label className="flex flex-col gap-1 text-[10px]">
-              <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Vignette (below text)</span><span className="font-semibold tabular-nums">{colorGrade.vignette}%</span></div>
+
+            <div className="mt-1 flex flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+              <div className="flex items-center justify-between text-[10px] font-bold">
+                <span>Transitions (In / Out)</span>
+                <button
+                  type="button"
+                  onClick={resetTransition}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/15 px-2 py-0.5 text-[9px] font-semibold opacity-75 hover:opacity-100"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" /> Reset
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1 text-[9.5px]">
+                  <span style={{ color: 'var(--hzf-text-muted)' }}>In Transition</span>
+                  <select
+                    value={transition.inType}
+                    onChange={(e) => setTransition({ inType: e.target.value as typeof transition.inType })}
+                    className="rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-[10px] text-white"
+                  >
+                    {TRANSITION_OPTIONS.map((t) => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-[9.5px]">
+                  <span style={{ color: 'var(--hzf-text-muted)' }}>Out Transition</span>
+                  <select
+                    value={transition.outType}
+                    onChange={(e) => setTransition({ outType: e.target.value as typeof transition.outType })}
+                    className="rounded-lg border border-white/15 bg-black/50 px-2 py-1 text-[10px] text-white"
+                  >
+                    {TRANSITION_OPTIONS.map((t) => (
+                      <option key={t.id} value={t.id}>{t.label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="flex flex-col gap-1 text-[10px]">
+                <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Transition Duration</span><span className="font-semibold tabular-nums">{transition.durationSec.toFixed(1)}s</span></div>
+                <input type="range" min={0.2} max={2.0} step={0.1} value={transition.durationSec} onChange={(e) => setTransition({ durationSec: Number(e.target.value) })} className="w-full" />
+              </label>
+            </div>
+          </div>
+
               <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
             </label>
           </div>
