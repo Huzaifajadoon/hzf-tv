@@ -112,7 +112,8 @@ export function KeyframeControl({
     onBaseChange(defaultValue);
   };
 
-  const displayValue = Number.isInteger(step) ? Math.round(value) : value.toFixed(1);
+  const safeValue = Number.isFinite(value) ? value : defaultValue;
+  const displayValue = Number.isInteger(step) ? Math.round(safeValue) : safeValue.toFixed(1);
 
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-2">
@@ -162,7 +163,8 @@ export function KeyframeControl({
         min={min}
         max={max}
         step={step}
-        value={value}
+        value={safeValue}
+        aria-label={label}
         disabled={disabled}
         onChange={(e) => handleSliderChange(Number(e.target.value))}
         className="w-full"
