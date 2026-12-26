@@ -348,7 +348,7 @@ export function MediaPanel() {
       playback.setPlaying(false);
       playback.setDuration(15);
       playback.setTime(0);
-      setNotice('Switched back to Blank Canvas. Tap Monitor below.');
+      setNotice('Switched back to Blank Canvas.');
       return;
     }
 
@@ -370,7 +370,7 @@ export function MediaPanel() {
       playback.setDuration(Math.max(1, asset.durationSec ?? 15));
       playback.setTime(0);
     }
-    setNotice(`Active on stage: ${asset.name}. Tap Monitor below.`);
+    setNotice(`Active on stage: ${asset.name}.`);
   };
 
   const handleRemoveBg = async (asset: MediaItem) => {
@@ -378,9 +378,9 @@ export function MediaPanel() {
     setBgBusyId(asset.id);
     setBgProgressText('Starting AI cutout...');
     setNotice(null);
+    let tempUrl: string | null = null;
     try {
       let sourceUrl = asset.objectUrl;
-      let tempUrl: string | null = null;
       if (asset.type === 'video') {
         const frameBlob = await extractVideoFrameBlob(asset.objectUrl, usePlaybackStore.getState().currentTime || 0.2);
         tempUrl = URL.createObjectURL(frameBlob);
@@ -389,7 +389,6 @@ export function MediaPanel() {
       const { blob, objectUrl } = await removeImageBackground(sourceUrl, (_pct, label) => {
         setBgProgressText(label);
       });
-      if (tempUrl) URL.revokeObjectURL(tempUrl);
       const baseName = asset.name.replace(/\.[^.]+$/, '');
       const file = new File([blob], `${baseName}-cutout.png`, { type: 'image/png' });
       const newItem: MediaItem = {
@@ -412,6 +411,7 @@ export function MediaPanel() {
       const msg = err instanceof Error ? err.message : 'Background removal failed';
       setNotice(`Could not remove background: ${msg}.`);
     } finally {
+      if (tempUrl) URL.revokeObjectURL(tempUrl);
       setBgBusyId(null);
       setBgProgressText('');
     }
@@ -440,7 +440,7 @@ export function MediaPanel() {
         <div className="min-w-0">
           <h3 className="font-semibold">Media Bin</h3>
           <p className="text-[11px]" style={{ color: 'var(--hzf-text-muted)' }}>
-            Saved on your phone so clips stay after refresh.
+            Saved locally on this device so clips stay after refresh.
           </p>
         </div>
 
