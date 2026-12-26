@@ -19,7 +19,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.1",
-    "@imgly/background-removal": "^1.7.0"
+    "@imgly/background-removal": "^1.7.0",
+    "@huggingface/transformers": "^3.3.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
