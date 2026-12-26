@@ -889,9 +889,12 @@ export function InspectorPanel() {
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Saturation</span><span className="font-semibold tabular-nums">{colorGrade.saturation}%</span></div>
                 <input type="range" min={0} max={200} value={colorGrade.saturation} onChange={(e) => setColor({ saturation: Number(e.target.value) })} className="w-full" />
               </label>
-              <label className="flex flex-col gap-1 text-[10px]">
+                            <label className="flex flex-col gap-1 text-[10px]">
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Warm / Cool</span><span className="font-semibold tabular-nums">{colorGrade.temperature > 0 ? `+${colorGrade.temperature}` : colorGrade.temperature}</span></div>
-                            <div className="grid grid-cols-2 gap-2.5">
+                <input type="range" min={-50} max={50} value={colorGrade.temperature} onChange={(e) => setColor({ temperature: Number(e.target.value) })} className="w-full" />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
               <label className="flex flex-col gap-1 text-[10px]">
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Vignette</span><span className="font-semibold tabular-nums">{colorGrade.vignette}%</span></div>
                 <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
@@ -949,8 +952,6 @@ export function InspectorPanel() {
               </div>
               <label className="flex flex-col gap-1 text-[10px]">
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Transition Duration</span><span className="font-semibold tabular-nums">{transition.durationSec.toFixed(1)}s</span></div>
-                <input type="range" min={0.2} max={2.0} step={0.1} value={transition.durationSec} onChange={(e) => setTransition({ durationSec: Number(e.target.value) })} className="w-full" />
-              </label>
             </div>
           </div>
 
