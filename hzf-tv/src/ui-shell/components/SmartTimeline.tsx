@@ -49,11 +49,12 @@ interface ActiveTrackRow {
   rowKey: string;
   target: KeyframeTarget;
   label: string;
+  subTag: string;
   color: string;
   previewText: string;
-  subLabel?: string;
   isEmpty?: boolean;
   isCustom?: boolean;
+  isAudio?: boolean;
   emptyAction?: () => void;
   cueBlocks?: { id: string; start: number; end: number; text: string }[];
   canSplitSegments?: boolean;
@@ -64,14 +65,10 @@ interface ActiveTrackRow {
 interface CustomLayer {
   id: string;
   type: 'video' | 'image' | 'audio';
-  label: string;
   name: string;
   color: string;
   startSec: number;
   durationSec: number;
-  muted?: boolean;
-  hidden?: boolean;
-  locked?: boolean;
 }
 
 interface TimelineMarker {
@@ -102,17 +99,17 @@ const PROP_LABELS: Record<string, string> = {
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const STORAGE_OFFSETS_KEY = 'hzf-tv-clip-offsets-v1';
 const STORAGE_MARKERS_KEY = 'hzf-tv-markers-v1';
-const STORAGE_ORDER_KEY = 'hzf-tv-track-order-v3';
+const STORAGE_ORDER_KEY = 'hzf-tv-track-order-v4';
 const STORAGE_CUSTOM_LAYERS_KEY = 'hzf-tv-custom-layers-v1';
 
-// Solid readable dark-glass style for popovers/modals so underlying text never bleeds through
-const POPOVER_SURFACE: React.CSSProperties = {
-  backgroundColor: 'rgba(18, 18, 22, 0.96)',
-  backdropFilter: 'blur(28px)',
-  WebkitBackdropFilter: 'blur(28px)',
-  border: '1px solid rgba(255, 255, 255, 0.2)',
-  borderRadius: '18px',
-  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+// Blackish translucent Liquid Glass for popovers/modals: keeps glass aesthetic while staying razor-sharp
+const GLASS_MODAL: React.CSSProperties = {
+  backgroundColor: 'rgba(10, 10, 14, 0.88)',
+  backdropFilter: 'blur(30px) saturate(140%)',
+  WebkitBackdropFilter: 'blur(30px) saturate(140%)',
+  border: '1px solid rgba(255, 255, 255, 0.24)',
+  borderRadius: '20px',
+  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 24px 60px rgba(0, 0, 0, 0.78)',
 };
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -134,15 +131,9 @@ function formatTimecode(sec: number, fps: number): string {
 }
 
 function colorForKind(type: MediaKind): string {
-  if (type === 'video') return '#0A84FF';
+  if (type === 'video') return '#FFFFFF';
   if (type === 'audio') return '#30D158';
-  return '#5E5CE6';
-}
-
-function prefixForKind(type: MediaKind): string {
-  if (type === 'video') return 'V';
-  if (type === 'audio') return 'A';
-  return 'P';
+  return '#A1A1AA';
 }
 
 export function SmartTimeline() {
@@ -204,18 +195,17 @@ export function SmartTimeline() {
   const [placeKind, setPlaceKind] = useState<MediaKind>('video');
   const [dragVerticalHint, setDragVerticalHint] = useState<'up' | 'down' | null>(null);
 
-  // Pro Timeline Controls
   const [zoom, setZoom] = useState(1);
   const [avLinked, setAvLinked] = useState(true);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [markers, setMarkers] = useState<TimelineMarker[]>(() => loadJson(STORAGE_MARKERS_KEY, []));
   const [clipOffsets, setClipOffsets] = useState<Record<string, number>>(() => loadJson(STORAGE_OFFSETS_KEY, {}));
   const [customLayers, setCustomLayers] = useState<CustomLayer[]>(() => loadJson(STORAGE_CUSTOM_LAYERS_KEY, []));
+  // Visual layers FIRST (top), Sound layers ALWAYS at the bottom
   const [rowOrder, setRowOrder] = useState<string[]>(() =>
-    loadJson(STORAGE_ORDER_KEY, ['video', 'audio', 'image', 'text', 'subtitle']),
+    loadJson(STORAGE_ORDER_KEY, ['subtitle', 'text', 'image', 'video', 'audio']),
   );
 
-  // Keyframe UI toggle per row
   const [kfOpenRow, setKfOpenRow] = useState<string | null>(null);
   const [kfPropFilter, setKfPropFilter] = useState<string>('all');
 
@@ -225,7 +215,8 @@ export function SmartTimeline() {
   const selectedSegment = allSegments.find((s) => s.id === selectedSegmentId) ?? null;
   const hasCuts = segments.length > 0;
 
-  const laneWidthPx = Math.round(Math.max(320, totalDur * 48 * zoom));
+  const basePxPerSec = 48;
+  const laneWidthPx = Math.round(Math.max(240, totalDur * basePxPerSec * zoom));
 
   const flashTip = (msg: string) => {
     setTip(msg);
@@ -239,6 +230,14 @@ export function SmartTimeline() {
     if (target === 'text') return 'trk-text';
     if (target === 'subtitle') return 'trk-subtitle';
     return null;
+  };
+
+  const handleFit = () => {
+    const viewW = Math.max(200, (scrollRef.current?.clientWidth ?? 320) - 56);
+    const exactZoom = Math.max(0.25, Math.min(6, viewW / Math.max(1, totalDur * basePxPerSec)));
+    setZoom(Number(exactZoom.toFixed(2)));
+    if (scrollRef.current) scrollRef.current.scrollLeft = 0;
+    flashTip('Fitted entire timeline to screen');
   };
 
   const applySnap = (rawSec: number): number => {
@@ -297,14 +296,12 @@ export function SmartTimeline() {
     flashTip(`Removed ${kind} from timeline (still saved in Media Bin)`);
   };
 
-  const createCustomLayer = (type: MediaKind, place: 'above' | 'below', startSec: number, labelOverride?: string) => {
-    const count = customLayers.filter((l) => l.type === type).length + 2;
+  const createCustomLayer = (type: MediaKind, place: 'above' | 'below', startSec: number) => {
     const id = `custom-${type}-${Date.now()}`;
     const newLayer: CustomLayer = {
       id,
       type,
-      label: labelOverride || `${prefixForKind(type)}${count} ${type === 'video' ? 'Video' : type === 'audio' ? 'Audio' : 'Photo'}`,
-      name: `New ${type} clip`,
+      name: `New ${type === 'image' ? 'photo' : type} clip`,
       color: colorForKind(type),
       startSec: Math.max(0, Math.min(totalDur, Number(startSec.toFixed(2)))),
       durationSec: Math.min(5, Math.max(1.5, totalDur * 0.35)),
@@ -320,7 +317,7 @@ export function SmartTimeline() {
       return next;
     });
     setSelectedKey(id);
-    flashTip(`Created ${newLayer.label} ${place}`);
+    flashTip(`Added new ${type === 'audio' ? 'Sound' : 'Layer'} ${place}`);
   };
 
   const handleSmartPlace = (kind: MediaKind, pos: PlacementPosition) => {
@@ -357,11 +354,7 @@ export function SmartTimeline() {
     setTime(targetTime);
     setOffsetForRow(kind, pos === 'end' ? Math.max(0, totalDur - 3) : pos === 'start' ? 0 : targetTime);
     setSelectedKey(kind);
-    flashTip(
-      `Ready to place ${kind} on same layer at ${
-        pos === 'end' ? 'End' : pos === 'start' ? 'Start (0s)' : pos === 'marker' ? `Marker (${targetTime.toFixed(1)}s)` : `Playhead (${targetTime.toFixed(1)}s)`
-      }`,
-    );
+    flashTip(`Ready to place ${kind} at ${pos === 'end' ? 'End' : pos === 'start' ? 'Start' : pos === 'marker' ? `Marker (${targetTime.toFixed(1)}s)` : `${targetTime.toFixed(1)}s`}`);
     setMobileTab('media');
   };
 
@@ -375,14 +368,12 @@ export function SmartTimeline() {
   const openContextMenu = (row: ActiveTrackRow, clientX: number, clientY: number, segId?: string) => {
     selectLayerRow(row);
     if (segId) selectSegment(segId);
-    setCtxMenu({ row, segId, x: Math.min(clientX, window.innerWidth - 210), y: Math.min(clientY, window.innerHeight - 300) });
+    setCtxMenu({ row, segId, x: Math.min(clientX, window.innerWidth - 210), y: Math.min(clientY, window.innerHeight - 320) });
   };
 
   const startLongPress = (row: ActiveTrackRow, clientX: number, clientY: number, segId?: string) => {
     if (longPressRef.current) window.clearTimeout(longPressRef.current);
-    longPressRef.current = window.setTimeout(() => {
-      openContextMenu(row, clientX, clientY, segId);
-    }, 520);
+    longPressRef.current = window.setTimeout(() => openContextMenu(row, clientX, clientY, segId), 520);
   };
 
   const cancelLongPress = () => {
@@ -426,7 +417,6 @@ export function SmartTimeline() {
   const localImages = assets.filter((a) => a.type === 'image' && a.isLocal && a.objectUrl);
   const localAudios = assets.filter((a) => a.type === 'audio' && a.isLocal && a.objectUrl);
 
-  // Strict matching: when removed from timeline/stage (activeId === null), do NOT keep showing old media!
   const activeVideo = activeVideoId ? localVideos.find((a) => a.id === activeVideoId) : undefined;
   const activeImage = activeImageId ? localImages.find((a) => a.id === activeImageId) : undefined;
   const activeAudio = activeAudioId ? localAudios.find((a) => a.id === activeAudioId) : undefined;
@@ -437,14 +427,51 @@ export function SmartTimeline() {
       preview.sampleText !== 'TITLE TEXT',
   );
 
-  // Build base tracks (separate V1 Video & A1 Audio) + custom stacked tracks
-  const baseRows: ActiveTrackRow[] = [
+  // Build visual rows first, then sound rows ALWAYS last
+  const visualRowsRaw: Omit<ActiveTrackRow, 'label'>[] = [];
+  const audioRowsRaw: Omit<ActiveTrackRow, 'label'>[] = [];
+
+  if (subtitleCues.length > 0 || (preview.subtitleText && preview.subtitleText !== 'Type your subtitle here')) {
+    visualRowsRaw.push({
+      rowKey: 'subtitle',
+      target: 'subtitle',
+      subTag: 'Subs',
+      color: '#FFD60A',
+      previewText: subtitleCues.length > 0 ? `${subtitleCues.length} caption${subtitleCues.length > 1 ? 's' : ''}` : preview.subtitleText,
+      cueBlocks: subtitleCues.map((c) => ({ id: c.id, start: c.start, end: c.end, text: c.text })),
+    });
+  }
+
+  if (hasText || textLayers.length > 0) {
+    visualRowsRaw.push({
+      rowKey: 'text',
+      target: 'text',
+      subTag: 'Text',
+      color: '#FF9F0A',
+      previewText: hasText ? preview.sampleText.trim() : textLayers[0]?.text || 'Text layer',
+      canSplitSegments: true,
+    });
+  }
+
+  if (activeImage) {
+    visualRowsRaw.push({
+      rowKey: 'image',
+      target: 'image',
+      subTag: 'Photo',
+      color: '#BF5AF2',
+      previewText: activeImage.name || 'Photo',
+      canSplitSegments: true,
+      filmstrip: activeImage.objectUrl ? [activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl] : undefined,
+    });
+  }
+
+  visualRowsRaw.push(
     activeVideo
       ? {
           rowKey: 'video',
           target: 'video',
-          label: 'V1 Video',
-          color: '#0A84FF',
+          subTag: 'Video',
+          color: '#FFFFFF',
           previewText: activeVideo.name || 'Video clip',
           canSplitSegments: true,
           filmstrip: activeVideo.filmstrip,
@@ -452,88 +479,74 @@ export function SmartTimeline() {
       : {
           rowKey: 'video',
           target: 'video',
-          label: 'V1 Video',
-          color: '#0A84FF',
-          previewText: 'Tap to import video',
+          subTag: 'Empty',
+          color: '#FFFFFF',
+          previewText: 'Tap to add video',
           isEmpty: true,
           emptyAction: () => setMobileTab('media'),
         },
+  );
+
+  audioRowsRaw.push(
     activeAudio || activeVideo
       ? {
           rowKey: 'audio',
           target: 'audio',
-          label: 'A1 Audio',
+          subTag: activeAudio ? 'Audio' : 'Linked',
           color: '#30D158',
-          previewText: activeAudio ? activeAudio.name || 'Audio track' : `${activeVideo?.name || 'Video'} (linked audio)`,
+          previewText: activeAudio ? activeAudio.name || 'Audio track' : `${activeVideo?.name || 'Video'} (audio)`,
           canSplitSegments: true,
+          isAudio: true,
           waveform: activeAudio?.waveform ?? activeVideo?.waveform,
         }
       : {
           rowKey: 'audio',
           target: 'audio',
-          label: 'A1 Audio',
+          subTag: 'Empty',
           color: '#30D158',
-          previewText: 'Tap to import audio',
+          previewText: 'Tap to add sound',
           isEmpty: true,
+          isAudio: true,
           emptyAction: () => setMobileTab('media'),
         },
-    ...customLayers.map((cl): ActiveTrackRow => ({
+  );
+
+  for (const cl of customLayers) {
+    const item = {
       rowKey: cl.id,
       target: cl.type,
-      label: cl.label,
+      subTag: cl.type === 'image' ? 'Photo' : cl.type === 'audio' ? 'Audio' : 'Video',
       color: cl.color,
       previewText: cl.name,
       isCustom: true,
-    })),
-  ];
-
-  if (activeImage) {
-    baseRows.push({
-      rowKey: 'image',
-      target: 'image',
-      label: 'Photo',
-      color: '#5E5CE6',
-      previewText: activeImage.name || 'Photo layer',
-      canSplitSegments: true,
-      filmstrip: activeImage.objectUrl ? [activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl, activeImage.objectUrl] : undefined,
-    });
+      isAudio: cl.type === 'audio',
+    };
+    if (cl.type === 'audio') audioRowsRaw.push(item);
+    else visualRowsRaw.push(item);
   }
 
-  if (hasText || textLayers.length > 0) {
-    baseRows.push({
-      rowKey: 'text',
-      target: 'text',
-      label: textLayers.length > 0 ? `Text (${textLayers.length + (hasText ? 1 : 0)})` : 'Text',
-      color: '#FF9F0A',
-      previewText: hasText ? preview.sampleText.trim() : textLayers[0]?.text || 'Text layer',
-      canSplitSegments: true,
-    });
-  }
-
-  if (subtitleCues.length > 0 || (preview.subtitleText && preview.subtitleText !== 'Type your subtitle here')) {
-    baseRows.push({
-      rowKey: 'subtitle',
-      target: 'subtitle',
-      label: 'Subs',
-      color: '#FFD60A',
-      previewText:
-        subtitleCues.length > 0
-          ? `${subtitleCues.length} caption${subtitleCues.length > 1 ? 's' : ''}`
-          : preview.subtitleText,
-      cueBlocks: subtitleCues.map((c) => ({ id: c.id, start: c.start, end: c.end, text: c.text })),
-    });
-  }
-
-  const rows = useMemo(() => {
-    return [...baseRows].sort((a, b) => {
+  // Sort within visual group, then sound group ALWAYS at the bottom
+  const sortGroup = (items: Omit<ActiveTrackRow, 'label'>[]) =>
+    [...items].sort((a, b) => {
       const ia = rowOrder.indexOf(a.rowKey);
       const ib = rowOrder.indexOf(b.rowKey);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
-  }, [baseRows, rowOrder]);
+
+  const rows: ActiveTrackRow[] = useMemo(() => {
+    const vis = sortGroup(visualRowsRaw).map((r, i, arr) => ({
+      ...r,
+      label: `Layer ${arr.length - i}`,
+    }));
+    const aud = sortGroup(audioRowsRaw).map((r, i) => ({
+      ...r,
+      label: `Sound ${i + 1}`,
+    }));
+    return [...vis, ...aud];
+  }, [visualRowsRaw, audioRowsRaw, rowOrder]);
 
   const ticks = useMemo(() => {
-    const step = zoom >= 4 ? 0.5 : zoom >= 2 ? 1 : zoom >= 1 ? 2 : 5;
+    const step = zoom >= 4 ? 0.5 : zoom >= 2 ? 1 : zoom >= 0.8 ? 2 : 5;
     const out: { sec: number; pct: number; label: string }[] = [];
     for (let s = 0; s <= totalDur; s += step) {
       out.push({ sec: s, pct: (s / totalDur) * 100, label: `${Number(s.toFixed(1))}s` });
@@ -547,26 +560,26 @@ export function SmartTimeline() {
   const visibleSelKfs = kfPropFilter === 'all' ? selRowKfs : selRowKfs.filter((k) => k.prop === kfPropFilter);
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-2.5 text-xs">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain p-2.5 text-xs text-white">
       {/* Row 1: Pro Transport & Edit Toolbar */}
       <div className="hzf-glass-card relative flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5">
-        <button type="button" onClick={() => setTime(0)} title="Jump to start" className="hzf-glass-pill flex h-7 w-7 cursor-pointer items-center justify-center">
+        <button type="button" onClick={() => setTime(0)} title="Jump to start" className="hzf-glass-pill flex h-7 w-7 cursor-pointer items-center justify-center text-white">
           <SkipBack className="h-3 w-3" />
         </button>
-        <button type="button" onClick={() => setTime(Math.max(0, currentTime - 0.1))} title="Back 0.1s" className="hzf-glass-pill flex h-7 w-6 cursor-pointer items-center justify-center">
+        <button type="button" onClick={() => setTime(Math.max(0, currentTime - 0.1))} title="Back 0.1s" className="hzf-glass-pill flex h-7 w-6 cursor-pointer items-center justify-center text-white">
           <ChevronLeft className="h-3 w-3" />
         </button>
         <button type="button" onClick={togglePlay} className="hzf-glass-pill-active inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full" aria-label={isPlaying ? 'Pause' : 'Play'}>
           {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
         </button>
-        <button type="button" onClick={() => setTime(Math.min(totalDur, currentTime + 0.1))} title="Forward 0.1s" className="hzf-glass-pill flex h-7 w-6 cursor-pointer items-center justify-center">
+        <button type="button" onClick={() => setTime(Math.min(totalDur, currentTime + 0.1))} title="Forward 0.1s" className="hzf-glass-pill flex h-7 w-6 cursor-pointer items-center justify-center text-white">
           <ChevronRight className="h-3 w-3" />
         </button>
-        <button type="button" onClick={() => setTime(totalDur)} title="Jump to end" className="hzf-glass-pill flex h-7 w-7 cursor-pointer items-center justify-center">
+        <button type="button" onClick={() => setTime(totalDur)} title="Jump to end" className="hzf-glass-pill flex h-7 w-7 cursor-pointer items-center justify-center text-white">
           <SkipForward className="h-3 w-3" />
         </button>
 
-        <span className="ml-1 font-mono text-[10px] font-semibold tabular-nums" style={{ color: 'var(--hzf-text-muted)' }}>
+        <span className="ml-1 font-mono text-[10px] font-semibold tabular-nums text-white/80">
           {formatTimecode(currentTime, fps)} / {totalDur.toFixed(1)}s
         </span>
 
@@ -575,9 +588,9 @@ export function SmartTimeline() {
             type="button"
             onClick={() => {
               const ok = splitAtTime(currentTime, totalDur);
-              flashTip(ok ? `Split at ${currentTime.toFixed(1)}s` : 'Move playhead inside a clip to split');
+              flashTip(ok ? `Split at ${currentTime.toFixed(1)}s — tap + between pieces for transition` : 'Move playhead inside a clip to split');
             }}
-            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold"
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white"
           >
             <Scissors className="h-3 w-3" /> Split
           </button>
@@ -587,7 +600,7 @@ export function SmartTimeline() {
               const ok = trimStartTo(currentTime, totalDur);
               flashTip(ok ? 'Trimmed start' : 'Cannot trim everything');
             }}
-            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold"
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white"
           >
             <ArrowLeftToLine className="h-3 w-3" /> Start
           </button>
@@ -597,7 +610,7 @@ export function SmartTimeline() {
               const ok = trimEndTo(currentTime, totalDur);
               flashTip(ok ? 'Trimmed end' : 'Cannot trim everything');
             }}
-            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold"
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white"
           >
             <ArrowRightToLine className="h-3 w-3" /> End
           </button>
@@ -605,9 +618,9 @@ export function SmartTimeline() {
             type="button"
             onClick={() => {
               setAvLinked((v) => !v);
-              flashTip(avLinked ? 'A/V Unlinked — move Video & Audio separately' : 'A/V Linked — Video & Audio move together');
+              flashTip(avLinked ? 'Unlinked — move Layer & Sound separately' : 'Linked — Layer & Sound move together');
             }}
-            className={`inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold ${avLinked ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            className={`inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold ${avLinked ? 'hzf-glass-pill-active' : 'hzf-glass-pill text-white'}`}
           >
             {avLinked ? <Link2 className="h-3 w-3" /> : <Unlink2 className="h-3 w-3" />}
             {avLinked ? 'Linked' : 'Unlinked'}
@@ -618,17 +631,17 @@ export function SmartTimeline() {
               setSnapEnabled((v) => !v);
               flashTip(snapEnabled ? 'Snap Off' : 'Snap On');
             }}
-            className={`inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold ${snapEnabled ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
+            className={`inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold ${snapEnabled ? 'hzf-glass-pill-active' : 'hzf-glass-pill text-white'}`}
           >
             <Magnet className="h-3 w-3" /> Snap
           </button>
-          <button type="button" onClick={handleAddMarker} className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold">
+          <button type="button" onClick={handleAddMarker} className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white">
             <Flag className="h-3 w-3" /> Mark
           </button>
           <button
             type="button"
             onClick={() => { setSpeedMenuOpen((v) => !v); setAddMenuOpen(false); }}
-            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold"
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white"
           >
             <Gauge className="h-3 w-3" /> {playbackRate}×
           </button>
@@ -646,79 +659,82 @@ export function SmartTimeline() {
                 const ok = toggleSegmentDeleted(selectedSegment.id, totalDur);
                 flashTip(ok ? (selectedSegment.deleted ? 'Restored piece' : 'Cut piece') : 'Keep at least one piece');
               }}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-red-500/85 px-2.5 py-1 text-[10px] font-semibold text-white"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-red-500/90 px-2.5 py-1 text-[10px] font-semibold text-white"
             >
               {selectedSegment.deleted ? <Undo2 className="h-3 w-3" /> : <Trash2 className="h-3 w-3" />}
               {selectedSegment.deleted ? 'Restore' : 'Cut'}
             </button>
           )}
           {hasCuts && (
-            <button type="button" onClick={() => { resetSegments(); flashTip('Reset all splits & cuts'); }} className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold" title="Reset cuts">
+            <button type="button" onClick={() => { resetSegments(); flashTip('Reset all splits & cuts'); }} className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] font-semibold text-white" title="Reset cuts">
               <RotateCcw className="h-3 w-3" />
             </button>
           )}
         </div>
       </div>
 
-      {/* Row 2: Zoom Bar & Keyframe Quick Bar */}
-      <div className="hzf-glass-card flex shrink-0 items-center justify-between gap-2 px-2.5 py-1">
+      {/* Row 2: Zoom + Working Fit + Keyframes + Full Unclipped Edit Layer Button */}
+      <div className="hzf-glass-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))} className="hzf-glass-pill flex h-6 w-6 cursor-pointer items-center justify-center" title="Zoom out">
+          <button type="button" onClick={() => setZoom((z) => Math.max(0.25, Number((z - 0.25).toFixed(2))))} className="hzf-glass-pill flex h-6 w-6 cursor-pointer items-center justify-center text-white" title="Zoom out">
             <ZoomOut className="h-3 w-3" />
           </button>
-          <input type="range" min={0.5} max={6} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-24 sm:w-36" aria-label="Timeline zoom" />
-          <button type="button" onClick={() => setZoom((z) => Math.min(6, Number((z + 0.25).toFixed(2))))} className="hzf-glass-pill flex h-6 w-6 cursor-pointer items-center justify-center" title="Zoom in">
+          <input type="range" min={0.25} max={6} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-24 sm:w-32" aria-label="Timeline zoom" />
+          <button type="button" onClick={() => setZoom((z) => Math.min(6, Number((z + 0.25).toFixed(2))))} className="hzf-glass-pill flex h-6 w-6 cursor-pointer items-center justify-center text-white" title="Zoom in">
             <ZoomIn className="h-3 w-3" />
           </button>
           <button
             type="button"
-            onClick={() => { setZoom(1); if (scrollRef.current) scrollRef.current.scrollLeft = 0; }}
-            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[9.5px] font-semibold"
+            onClick={handleFit}
+            className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[10px] font-semibold text-white"
           >
             <Maximize2 className="h-2.5 w-2.5" /> Fit ({Math.round(zoom * 100)}%)
           </button>
         </div>
 
-        {selRow && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setKfOpenRow((prev) => (prev === selRow.rowKey ? null : selRow.rowKey))}
-              className={`inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[9.5px] font-semibold ${kfOpenRow === selRow.rowKey ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}
-            >
-              <Diamond className="h-2.5 w-2.5" /> KF ({selRowKfs.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const defaultProp: KeyframeProp = selRow.target === 'audio' ? 'volume' : 'scale';
-                addKeyframe(selRow.target, defaultProp, currentTime, defaultProp === 'scale' ? 1 : 100, 'easeInOut');
-                setKfOpenRow(selRow.rowKey);
-                flashTip(`Added ${PROP_LABELS[defaultProp]} keyframe`);
-              }}
-              className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[9.5px] font-semibold"
-            >
-              +◆
-            </button>
-            <button type="button" onClick={() => setMobileTab('inspector')} className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-[9.5px] font-semibold">
-              <SlidersHorizontal className="h-2.5 w-2.5" /> Edit Layer
-            </button>
-          </div>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {selRow && (
+            <>
+              <button
+                type="button"
+                onClick={() => setKfOpenRow((prev) => (prev === selRow.rowKey ? null : selRow.rowKey))}
+                className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[10px] font-semibold ${kfOpenRow === selRow.rowKey ? 'hzf-glass-pill-active' : 'hzf-glass-pill text-white'}`}
+              >
+                <Diamond className="h-2.5 w-2.5" /> KF ({selRowKfs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const defaultProp: KeyframeProp = selRow.target === 'audio' ? 'volume' : 'scale';
+                  addKeyframe(selRow.target, defaultProp, currentTime, defaultProp === 'scale' ? 1 : 100, 'easeInOut');
+                  setKfOpenRow(selRow.rowKey);
+                  flashTip(`Added ${PROP_LABELS[defaultProp]} keyframe`);
+                }}
+                className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1 whitespace-nowrap px-2 py-1 text-[10px] font-semibold text-white"
+              >
+                +◆
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileTab('inspector')}
+            className="hzf-glass-pill-active inline-flex cursor-pointer items-center gap-1 whitespace-nowrap px-3 py-1 text-[10px] font-bold"
+          >
+            <SlidersHorizontal className="h-3 w-3" /> Edit Layer
+          </button>
+        </div>
       </div>
 
       {/* Live Vertical Drag Hint */}
       {dragVerticalHint && (
         <div
-          className="shrink-0 rounded-full px-3 py-1 text-center text-[10px] font-bold"
-          style={{
-            backgroundColor: dragVerticalHint === 'up' ? 'rgba(10,132,255,0.35)' : 'rgba(255,69,58,0.35)',
-            color: '#FFFFFF',
-          }}
+          className="shrink-0 rounded-full px-3 py-1 text-center text-[10px] font-bold text-white"
+          style={{ backgroundColor: dragVerticalHint === 'up' ? 'rgba(255,255,255,0.22)' : 'rgba(255,69,58,0.35)' }}
         >
           {dragVerticalHint === 'up'
             ? '↑ Release to create a NEW layer above'
-            : '↓ Release to remove/merge layer downward'}
+            : '↓ Release to remove/merge custom layer downward'}
         </div>
       )}
 
@@ -726,12 +742,12 @@ export function SmartTimeline() {
       {selRow && kfOpenRow === selRow.rowKey && (
         <div className="hzf-glass-card flex flex-col gap-1.5 p-2">
           <div className="flex flex-wrap items-center gap-1 text-[9.5px]">
-            <span className="font-semibold" style={{ color: selRow.color }}>{selRow.label} Keyframes:</span>
-            <button type="button" onClick={() => setKfPropFilter('all')} className={`cursor-pointer px-2 py-0.5 ${kfPropFilter === 'all' ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+            <span className="font-semibold text-white">{selRow.label} Keyframes:</span>
+            <button type="button" onClick={() => setKfPropFilter('all')} className={`cursor-pointer px-2 py-0.5 ${kfPropFilter === 'all' ? 'hzf-glass-pill-active' : 'hzf-glass-pill text-white'}`}>
               All ({selRowKfs.length})
             </button>
             {selRowProps.map((prop) => (
-              <button key={prop} type="button" onClick={() => setKfPropFilter(prop)} className={`cursor-pointer px-2 py-0.5 ${kfPropFilter === prop ? 'hzf-glass-pill-active' : 'hzf-glass-pill'}`}>
+              <button key={prop} type="button" onClick={() => setKfPropFilter(prop)} className={`cursor-pointer px-2 py-0.5 ${kfPropFilter === prop ? 'hzf-glass-pill-active' : 'hzf-glass-pill text-white'}`}>
                 {PROP_LABELS[prop] ?? prop}
               </button>
             ))}
@@ -739,11 +755,11 @@ export function SmartTimeline() {
           {visibleSelKfs.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {[...visibleSelKfs].sort((a, b) => a.time - b.time).map((kf) => (
-                <div key={kf.id} className="inline-flex items-center gap-1 rounded-full border border-[#FFD60A]/40 bg-[#FFD60A]/15 py-0.5 pl-2 pr-1 text-[9.5px] font-semibold text-[#FFE566]">
+                <div key={kf.id} className="inline-flex items-center gap-1 rounded-full border border-[#FFD60A]/50 bg-[#FFD60A]/15 py-0.5 pl-2 pr-1 text-[9.5px] font-semibold text-[#FFE566]">
                   <button type="button" onClick={() => setTime(kf.time)} className="cursor-pointer">
                     ◆ {PROP_LABELS[kf.prop] ?? kf.prop} · {kf.time.toFixed(1)}s
                   </button>
-                  <button type="button" onClick={() => removeKeyframe(kf.id)} className="cursor-pointer rounded-full p-0.5 opacity-70 hover:opacity-100">
+                  <button type="button" onClick={() => removeKeyframe(kf.id)} className="cursor-pointer rounded-full p-0.5 opacity-80 hover:opacity-100">
                     <X className="h-2.5 w-2.5" />
                   </button>
                 </div>
@@ -754,15 +770,15 @@ export function SmartTimeline() {
       )}
 
       {tip && (
-        <div className="shrink-0 rounded-full px-3 py-1 text-center text-[10px] font-semibold" style={{ backgroundColor: 'rgba(255,255,255,0.14)', color: 'var(--hzf-text)' }}>
+        <div className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-center text-[10px] font-semibold text-white">
           {tip}
         </div>
       )}
 
-      {/* Multi-Track Timeline: Fixed Header Column + Horizontally Scrollable Lanes + Trailing "+" Button */}
+      {/* Multi-Track Timeline: Visual Layers on Top, Sound Layers Always at Bottom */}
       <div className="hzf-glass-card flex items-start gap-2 p-2.5">
         {/* Fixed Left Track Headers */}
-        <div className="flex w-[116px] shrink-0 flex-col gap-1.5 pt-5">
+        <div className="flex w-[112px] shrink-0 flex-col gap-1.5 pt-5">
           {rows.map((row, idx) => {
             const trackId = trackIdForTarget(row.target);
             const trk = trackId ? tracks.find((t) => t.id === trackId) : undefined;
@@ -773,78 +789,76 @@ export function SmartTimeline() {
                 key={`lbl-${row.rowKey}`}
                 onClick={() => selectLayerRow(row)}
                 onContextMenu={(e) => { e.preventDefault(); openContextMenu(row, e.clientX, e.clientY); }}
-                className="flex h-12 cursor-pointer items-center justify-between gap-0.5 rounded-lg px-1.5 text-[10px] font-semibold transition-colors"
+                className="flex h-12 cursor-pointer flex-col justify-center rounded-xl px-2 transition-colors"
                 style={{
-                  color: row.color,
-                  backgroundColor: isSel ? `${row.color}28` : 'transparent',
-                  border: isSel ? `1px solid ${row.color}` : '1px solid transparent',
+                  backgroundColor: isSel ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.04)',
+                  border: isSel ? '1px solid #FFFFFF' : '1px solid rgba(255,255,255,0.1)',
                 }}
               >
-                <span className="truncate">{row.label}</span>
-                <div className="flex shrink-0 items-center gap-0.5">
-                  {custom ? (
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); removeCustomLayer(custom.id); }}
-                      className="cursor-pointer rounded p-0.5 hover:bg-white/10"
-                      style={{ color: '#FF453A' }}
-                      title="Remove layer"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  ) : (
-                    <>
-                      {row.rowKey === 'audio' && trk && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleTrackFlag(trk.id, 'muted');
-                            if (avLinked) toggleTrackFlag('trk-video', 'muted');
-                          }}
-                          className="cursor-pointer rounded p-0.5 hover:bg-white/10"
-                          style={{ color: trk.muted ? '#FF453A' : 'var(--hzf-text-muted)' }}
-                        >
-                          {trk.muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
-                        </button>
-                      )}
-                      {trk && row.rowKey !== 'audio' && (
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); toggleTrackFlag(trk.id, 'hidden'); }}
-                          className="cursor-pointer rounded p-0.5 hover:bg-white/10"
-                          style={{ color: trk.hidden ? '#FF9F0A' : 'var(--hzf-text-muted)' }}
-                        >
-                          {trk.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                        </button>
-                      )}
-                      {trk && (
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); toggleTrackFlag(trk.id, 'locked'); }}
-                          className="cursor-pointer rounded p-0.5 hover:bg-white/10"
-                          style={{ color: trk.locked ? 'var(--hzf-accent)' : 'var(--hzf-text-muted)' }}
-                        >
-                          {trk.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                        </button>
-                      )}
-                    </>
-                  )}
-                  <div className="flex flex-col">
-                    <button type="button" disabled={idx === 0} onClick={(e) => { e.stopPropagation(); moveRow(row.rowKey, -1); }} className="cursor-pointer opacity-60 hover:opacity-100 disabled:opacity-20">
-                      <ArrowUp className="h-2.5 w-2.5" />
-                    </button>
-                    <button type="button" disabled={idx === rows.length - 1} onClick={(e) => { e.stopPropagation(); moveRow(row.rowKey, 1); }} className="cursor-pointer opacity-60 hover:opacity-100 disabled:opacity-20">
-                      <ArrowDown className="h-2.5 w-2.5" />
-                    </button>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate text-[10.5px] font-bold text-white">{row.label}</span>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    {custom ? (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); removeCustomLayer(custom.id); }} className="cursor-pointer rounded p-0.5 text-red-400 hover:bg-white/10" title="Remove layer">
+                        <X className="h-3 w-3" />
+                      </button>
+                    ) : (
+                      <>
+                        {row.rowKey === 'audio' && trk && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleTrackFlag(trk.id, 'muted');
+                              if (avLinked) toggleTrackFlag('trk-video', 'muted');
+                            }}
+                            className="cursor-pointer rounded p-0.5 hover:bg-white/10"
+                            style={{ color: trk.muted ? '#FF453A' : '#FFFFFF' }}
+                          >
+                            {trk.muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+                          </button>
+                        )}
+                        {trk && row.rowKey !== 'audio' && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); toggleTrackFlag(trk.id, 'hidden'); }}
+                            className="cursor-pointer rounded p-0.5 hover:bg-white/10"
+                            style={{ color: trk.hidden ? '#FF9F0A' : '#FFFFFF' }}
+                          >
+                            {trk.hidden ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                          </button>
+                        )}
+                        {trk && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); toggleTrackFlag(trk.id, 'locked'); }}
+                            className="cursor-pointer rounded p-0.5 hover:bg-white/10"
+                            style={{ color: trk.locked ? '#FFD60A' : 'rgba(255,255,255,0.75)' }}
+                          >
+                            {trk.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <div className="flex flex-col">
+                      <button type="button" disabled={idx === 0} onClick={(e) => { e.stopPropagation(); moveRow(row.rowKey, -1); }} className="cursor-pointer text-white/70 hover:text-white disabled:opacity-20">
+                        <ArrowUp className="h-2.5 w-2.5" />
+                      </button>
+                      <button type="button" disabled={idx === rows.length - 1} onClick={(e) => { e.stopPropagation(); moveRow(row.rowKey, 1); }} className="cursor-pointer text-white/70 hover:text-white disabled:opacity-20">
+                        <ArrowDown className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
+                <span className="text-[8.5px] font-medium" style={{ color: row.isAudio ? '#30D158' : 'rgba(255,255,255,0.58)' }}>
+                  {row.subTag}
+                </span>
               </div>
             );
           })}
         </div>
 
-        {/* Scrollable Right Timeline Canvas + Trailing "+" Add Slot */}
+        {/* Scrollable Right Timeline Canvas + Trailing "+" Button */}
         <div
           ref={scrollRef}
           className="flex min-w-0 flex-1 items-start gap-2 overflow-x-auto overflow-y-hidden pb-1"
@@ -906,10 +920,10 @@ export function SmartTimeline() {
             <div data-ruler="1" onClick={(e) => scrubAt(e.clientX)} className="relative h-5 w-full cursor-pointer border-b border-white/15">
               {ticks.map((tk) => (
                 <div key={tk.label} className="pointer-events-none absolute top-0 flex flex-col items-start" style={{ left: `${tk.pct}%` }}>
-                  <span className="whitespace-nowrap pl-0.5 text-[9px] tabular-nums" style={{ color: 'var(--hzf-text-muted)' }}>
+                  <span className="whitespace-nowrap pl-0.5 text-[9px] tabular-nums text-white/60">
                     {tk.label}
                   </span>
-                  <span className="h-1.5 w-px bg-white/25" />
+                  <span className="h-1.5 w-px bg-white/30" />
                 </div>
               ))}
               {markers.map((mk) => (
@@ -926,7 +940,7 @@ export function SmartTimeline() {
               ))}
             </div>
 
-            {/* Track Lanes */}
+            {/* Track Lanes — clip box + border + frames move together as ONE solid unit */}
             {rows.map((row) => {
               const isSel = selectedKey === row.rowKey;
               const offsetSec = clipOffsets[row.rowKey] ?? 0;
@@ -939,31 +953,24 @@ export function SmartTimeline() {
               return (
                 <div
                   key={row.rowKey}
-                  onClick={() => selectLayerRow(row)}
-                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(row, e.clientX, e.clientY); }}
-                  onTouchStart={(e) => { const t = e.touches[0]; if (t) startLongPress(row, t.clientX, t.clientY); }}
-                  onTouchEnd={cancelLongPress}
-                  onTouchMove={cancelLongPress}
-                  className="relative flex h-12 w-full cursor-pointer items-center overflow-hidden rounded-xl border transition-colors"
-                  style={{
-                    borderColor: isSel ? '#FFFFFF' : row.isEmpty ? 'rgba(255,255,255,0.2)' : `${row.color}66`,
-                    borderWidth: isSel ? '1.5px' : '1px',
-                    borderStyle: row.isEmpty ? 'dashed' : 'solid',
-                    backgroundColor: row.isEmpty ? 'rgba(255,255,255,0.03)' : isSel ? `${row.color}28` : `${row.color}16`,
-                  }}
+                  className="relative flex h-12 w-full items-center"
                 >
                   {row.isEmpty ? (
                     <button
                       type="button"
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => row.emptyAction?.()}
-                      className="flex h-full w-full cursor-pointer items-center justify-center gap-1 text-[10px] font-medium"
-                      style={{ color: 'var(--hzf-text-muted)' }}
+                      className="flex h-full w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-dashed border-white/25 bg-white/[0.04] text-[10px] font-medium text-white/70 hover:bg-white/[0.08]"
                     >
                       <Plus className="h-3 w-3" /> {row.previewText}
                     </button>
                   ) : (
                     <div
+                      onClick={() => selectLayerRow(row)}
+                      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(row, e.clientX, e.clientY); }}
+                      onTouchStart={(e) => { const t = e.touches[0]; if (t) startLongPress(row, t.clientX, t.clientY); }}
+                      onTouchEnd={cancelLongPress}
+                      onTouchMove={cancelLongPress}
                       onPointerDown={(e) => {
                         if (isSel) {
                           e.stopPropagation();
@@ -982,11 +989,16 @@ export function SmartTimeline() {
                           lanesRef.current?.setPointerCapture(e.pointerId);
                         }
                       }}
-                      className="relative flex h-full w-full items-center overflow-hidden"
-                      style={{ transform: offsetPx !== 0 ? `translateX(${offsetPx}px)` : undefined }}
+                      className="relative flex h-full w-full cursor-pointer items-center overflow-hidden rounded-xl border transition-colors"
+                      style={{
+                        transform: offsetPx !== 0 ? `translateX(${offsetPx}px)` : undefined,
+                        borderColor: isSel ? '#FFFFFF' : 'rgba(255,255,255,0.22)',
+                        borderWidth: isSel ? '1.5px' : '1px',
+                        backgroundColor: row.isAudio ? 'rgba(48,209,88,0.16)' : 'rgba(255,255,255,0.08)',
+                      }}
                     >
                       {row.filmstrip && row.filmstrip.length > 0 && (
-                        <div className="pointer-events-none absolute inset-0 flex opacity-60">
+                        <div className="pointer-events-none absolute inset-0 flex opacity-70">
                           {row.filmstrip.map((src, fi) => (
                             <img key={fi} src={src} alt="" draggable={false} className="h-full min-w-0 flex-1 object-cover" />
                           ))}
@@ -996,37 +1008,53 @@ export function SmartTimeline() {
                       {row.waveform && row.waveform.length > 0 && (
                         <div className="pointer-events-none absolute inset-x-0 inset-y-1 flex items-end gap-[1px] px-1">
                           {row.waveform.map((peak, wi) => (
-                            <div key={wi} className="min-w-0 flex-1 rounded-t-sm" style={{ height: `${Math.max(12, peak)}%`, backgroundColor: `${row.color}CC` }} />
+                            <div key={wi} className="min-w-0 flex-1 rounded-t-sm bg-[#30D158]/85" style={{ height: `${Math.max(12, peak)}%` }} />
                           ))}
                         </div>
                       )}
 
                       {row.canSplitSegments && allSegments.length > 1 ? (
-                        <div className="relative z-10 flex h-full w-full gap-1 p-0.5">
-                          {allSegments.map((seg) => {
+                        <div className="relative z-10 flex h-full w-full items-center gap-0.5 p-0.5">
+                          {allSegments.map((seg, sIdx) => {
                             const pct = ((seg.end - seg.start) / totalDur) * 100;
                             const segSel = selectedSegmentId === seg.id;
                             return (
-                              <button
-                                key={seg.id}
-                                type="button"
-                                onPointerDown={(e) => e.stopPropagation()}
-                                onClick={(e) => { e.stopPropagation(); selectSegment(seg.id); selectLayerRow(row); }}
-                                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(row, e.clientX, e.clientY, seg.id); }}
-                                className="flex h-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border px-1 text-[9px] font-semibold"
-                                style={{
-                                  width: `${Math.max(3, pct)}%`,
-                                  opacity: seg.deleted ? 0.35 : 0.92,
-                                  borderColor: segSel ? '#FFFFFF' : `${row.color}AA`,
-                                  backgroundColor: seg.deleted ? 'rgba(255,59,48,0.8)' : `${row.color}40`,
-                                  color: '#FFFFFF',
-                                  textDecoration: seg.deleted ? 'line-through' : 'none',
-                                }}
-                              >
-                                <span className="truncate drop-shadow">
-                                  {seg.deleted ? 'CUT' : `${(seg.end - seg.start).toFixed(1)}s`}
-                                </span>
-                              </button>
+                              <div key={seg.id} className="relative flex h-full items-center" style={{ width: `${Math.max(4, pct)}%` }}>
+                                <button
+                                  type="button"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => { e.stopPropagation(); selectSegment(seg.id); selectLayerRow(row); }}
+                                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openContextMenu(row, e.clientX, e.clientY, seg.id); }}
+                                  className="flex h-full w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border px-1 text-[9px] font-semibold"
+                                  style={{
+                                    opacity: seg.deleted ? 0.35 : 0.94,
+                                    borderColor: segSel ? '#FFFFFF' : 'rgba(255,255,255,0.35)',
+                                    backgroundColor: seg.deleted ? 'rgba(255,59,48,0.85)' : 'rgba(0,0,0,0.45)',
+                                    color: '#FFFFFF',
+                                    textDecoration: seg.deleted ? 'line-through' : 'none',
+                                  }}
+                                >
+                                  <span className="truncate drop-shadow">
+                                    {seg.deleted ? 'CUT' : `${(seg.end - seg.start).toFixed(1)}s`}
+                                  </span>
+                                </button>
+                                {/* Transition "+" button between attached pieces */}
+                                {sIdx < allSegments.length - 1 && (
+                                  <button
+                                    type="button"
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setMobileTab('inspector');
+                                      flashTip('Open Color Grading → Transitions to pick transition');
+                                    }}
+                                    title="Add transition between clips"
+                                    className="absolute -right-2.5 z-30 flex h-5 w-5 cursor-pointer items-center justify-center rounded-md border border-black bg-white text-[11px] font-bold text-black shadow"
+                                  >
+                                    +
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
                         </div>
@@ -1036,7 +1064,7 @@ export function SmartTimeline() {
                             const left = (c.start / totalDur) * 100;
                             const width = Math.max(3, ((c.end - c.start) / totalDur) * 100);
                             return (
-                              <div key={c.id} className="absolute top-1.5 bottom-1.5 truncate rounded-md px-1.5 text-[9px] leading-8 font-medium text-black" style={{ left: `${left}%`, width: `${width}%`, backgroundColor: `${row.color}DD` }}>
+                              <div key={c.id} className="absolute top-1.5 bottom-1.5 truncate rounded-md bg-[#FFD60A] px-1.5 text-[9px] leading-8 font-semibold text-black" style={{ left: `${left}%`, width: `${width}%` }}>
                                 {c.text}
                               </div>
                             );
@@ -1058,7 +1086,7 @@ export function SmartTimeline() {
             })}
 
             {/* Full-Height Playhead Line */}
-            <div className="pointer-events-none absolute top-0 bottom-0 z-30 w-[2px] -translate-x-1/2" style={{ left: `${playheadPct}%`, backgroundColor: 'var(--hzf-playhead, #FFFFFF)' }}>
+            <div className="pointer-events-none absolute top-0 bottom-0 z-30 w-[2px] -translate-x-1/2 bg-white" style={{ left: `${playheadPct}%` }}>
               <div className="absolute -top-1 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full border border-black bg-white shadow" />
             </div>
           </div>
@@ -1076,7 +1104,7 @@ export function SmartTimeline() {
                   setSpeedMenuOpen(false);
                 }}
                 title={`Add clip after ${row.label}`}
-                className="hzf-glass-pill flex h-12 w-11 cursor-pointer items-center justify-center rounded-xl text-white/80 hover:text-white"
+                className="hzf-glass-pill flex h-12 w-11 cursor-pointer items-center justify-center rounded-xl text-white hover:bg-white/15"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -1085,14 +1113,10 @@ export function SmartTimeline() {
         </div>
       </div>
 
-      <p className="px-1 text-[9.5px]" style={{ color: 'var(--hzf-text-muted)' }}>
-        Scroll left/right · Tap <strong>+</strong> or <strong>Place / Add</strong> to insert · Long-press a track for <strong>Remove from Timeline</strong> · Drag UP ↑ for a new layer.
-      </p>
-
-      {/* Solid Dark-Glass Modal: Speed Picker */}
+      {/* Blackish Liquid-Glass Modal: Speed Picker */}
       {speedMenuOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSpeedMenuOpen(false)}>
-          <div onClick={(e) => e.stopPropagation()} className="flex w-full max-w-xs flex-col gap-3 p-4 text-white" style={POPOVER_SURFACE}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" onClick={() => setSpeedMenuOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="flex w-full max-w-xs flex-col gap-3 p-4 text-white" style={GLASS_MODAL}>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold"><Gauge className="h-4 w-4" /> Playback Speed</span>
               <button type="button" onClick={() => setSpeedMenuOpen(false)} className="cursor-pointer rounded-full p-1 hover:bg-white/10"><X className="h-4 w-4" /></button>
@@ -1103,7 +1127,7 @@ export function SmartTimeline() {
                   key={r}
                   type="button"
                   onClick={() => { setPlaybackRate(r); setSpeedMenuOpen(false); flashTip(`Speed: ${r}×`); }}
-                  className={`cursor-pointer py-2 text-xs font-bold ${playbackRate === r ? 'hzf-glass-pill-active' : 'bg-white/10 text-white hover:bg-white/15'}`}
+                  className={`cursor-pointer py-2 text-xs font-bold ${playbackRate === r ? 'hzf-glass-pill-active' : 'bg-white/10 text-white hover:bg-white/20'}`}
                 >
                   {r}×
                 </button>
@@ -1113,10 +1137,10 @@ export function SmartTimeline() {
         </div>
       )}
 
-      {/* Solid Dark-Glass Modal: Smart Add & Place Media */}
+      {/* Blackish Liquid-Glass Modal: Smart Add & Place Media */}
       {addMenuOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-3 sm:items-center" onClick={() => setAddMenuOpen(false)}>
-          <div onClick={(e) => e.stopPropagation()} className="flex w-full max-w-sm flex-col gap-3 p-4 text-white" style={POPOVER_SURFACE}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 sm:items-center" onClick={() => setAddMenuOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="flex w-full max-w-sm flex-col gap-3 p-4 text-white" style={GLASS_MODAL}>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-sm font-bold">
                 <Layers className="h-4 w-4" /> Add &amp; Place Media
@@ -1136,7 +1160,7 @@ export function SmartTimeline() {
                   key={id}
                   type="button"
                   onClick={() => setPlaceKind(id)}
-                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 py-2 text-xs font-semibold ${placeKind === id ? 'hzf-glass-pill-active' : 'bg-white/10 text-white hover:bg-white/15'}`}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 py-2 text-xs font-semibold ${placeKind === id ? 'hzf-glass-pill-active' : 'bg-white/10 text-white hover:bg-white/20'}`}
                 >
                   <Icon className="h-3.5 w-3.5" /> {label}
                 </button>
@@ -1144,43 +1168,35 @@ export function SmartTimeline() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'end')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'end')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/20">
                 → Same Layer (End)
               </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'start')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'start')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/20">
                 ← Same Layer (Start)
               </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'playhead')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'playhead')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/20">
                 │ Same Layer (Playhead)
               </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'marker')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'marker')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/20">
                 ⚑ Same Layer (Marker)
               </button>
               <button type="button" onClick={() => handleSmartPlace(placeKind, 'above')} className="hzf-glass-pill-active cursor-pointer rounded-xl px-3 py-2.5 text-left font-bold">
                 ↑ New Layer Above
               </button>
-              <button type="button" onClick={() => handleSmartPlace(placeKind, 'below')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/15">
+              <button type="button" onClick={() => handleSmartPlace(placeKind, 'below')} className="cursor-pointer rounded-xl bg-white/10 px-3 py-2.5 text-left font-semibold text-white hover:bg-white/20">
                 ↓ New Layer Below
               </button>
             </div>
 
-            <button type="button" onClick={() => handleSmartPlace(placeKind, 'replace')} className="cursor-pointer rounded-xl bg-white/10 py-2 text-center text-[11px] font-semibold text-white hover:bg-white/15">
+            <button type="button" onClick={() => handleSmartPlace(placeKind, 'replace')} className="cursor-pointer rounded-xl bg-white/10 py-2 text-center text-[11px] font-semibold text-white hover:bg-white/20">
               ↻ Replace Current {placeKind}
             </button>
 
             <div className="flex gap-2 border-t border-white/15 pt-2.5">
-              <button
-                type="button"
-                onClick={() => { addTextLayer('New Title'); setAddMenuOpen(false); flashTip('Added text layer'); }}
-                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-[11px] font-semibold text-white hover:bg-white/15"
-              >
+              <button type="button" onClick={() => { addTextLayer('New Title'); setAddMenuOpen(false); flashTip('Added text layer'); }} className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-[11px] font-semibold text-white hover:bg-white/20">
                 <Type className="h-3.5 w-3.5" /> + Text Layer
               </button>
-              <button
-                type="button"
-                onClick={() => { addSubtitleCue(currentTime, 2.5, 'New caption'); setAddMenuOpen(false); flashTip('Added subtitle cue'); }}
-                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-[11px] font-semibold text-white hover:bg-white/15"
-              >
+              <button type="button" onClick={() => { addSubtitleCue(currentTime, 2.5, 'New caption'); setAddMenuOpen(false); flashTip('Added subtitle cue'); }} className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 py-2 text-[11px] font-semibold text-white hover:bg-white/20">
                 <Plus className="h-3.5 w-3.5" /> + Subtitle
               </button>
             </div>
@@ -1188,12 +1204,12 @@ export function SmartTimeline() {
         </div>
       )}
 
-      {/* Solid Dark-Glass Long-press / Right-click Context Menu */}
+      {/* Blackish Liquid-Glass Long-press / Right-click Context Menu */}
       {ctxMenu && (
-        <div className="fixed inset-0 z-50 bg-black/50" onClick={() => setCtxMenu(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="fixed flex w-52 flex-col gap-1.5 p-2.5 text-[11px] text-white" style={{ ...POPOVER_SURFACE, left: ctxMenu.x, top: ctxMenu.y }}>
-            <div className="px-2 py-0.5 text-[10px] font-bold text-white/60">{ctxMenu.row.label}</div>
-            <button type="button" onClick={() => { splitAtTime(currentTime, totalDur); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+        <div className="fixed inset-0 z-50 bg-black/45" onClick={() => setCtxMenu(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="fixed flex w-52 flex-col gap-1.5 p-2.5 text-[11px] text-white" style={{ ...GLASS_MODAL, left: ctxMenu.x, top: ctxMenu.y }}>
+            <div className="px-2 py-0.5 text-[10px] font-bold text-white/60">{ctxMenu.row.label} · {ctxMenu.row.subTag}</div>
+            <button type="button" onClick={() => { splitAtTime(currentTime, totalDur); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/20">
               <Scissors className="h-3.5 w-3.5" /> Split at {currentTime.toFixed(1)}s
             </button>
             <button
@@ -1203,19 +1219,19 @@ export function SmartTimeline() {
                 createCustomLayer(k, 'above', currentTime);
                 setCtxMenu(null);
               }}
-              className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15"
+              className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/20"
             >
               <ArrowUp className="h-3.5 w-3.5" /> New Layer Above
             </button>
             {ctxMenu.segId && (
-              <button type="button" onClick={() => { toggleSegmentDeleted(ctxMenu.segId!, totalDur); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+              <button type="button" onClick={() => { toggleSegmentDeleted(ctxMenu.segId!, totalDur); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/20">
                 <Trash2 className="h-3.5 w-3.5" /> Cut / Restore Piece
               </button>
             )}
-            <button type="button" onClick={() => { setOffsetForRow(ctxMenu.row.rowKey, 0); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+            <button type="button" onClick={() => { setOffsetForRow(ctxMenu.row.rowKey, 0); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/20">
               <RotateCcw className="h-3.5 w-3.5" /> Reset Offset
             </button>
-            <button type="button" onClick={() => { setAvLinked((v) => !v); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/15">
+            <button type="button" onClick={() => { setAvLinked((v) => !v); setCtxMenu(null); }} className="flex cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left hover:bg-white/20">
               {avLinked ? <Unlink2 className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
               {avLinked ? 'Unlink A/V' : 'Link A/V'}
             </button>
