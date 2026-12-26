@@ -1,10 +1,6 @@
 export interface CaptionChunk { start: number; end: number; text: string; }
 
-export function detectDevice(): 'webgpu' | 'wasm' {
-  return typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm';
-}
-
-export async function decodeTo16kMono(url: string): Promise<Float32Array> {
+async function decodeTo16kMono(url: string): Promise<Float32Array> {
   const res = await fetch(url);
   const arr = await res.arrayBuffer();
   const AC = window.AudioContext || (window as any).webkitAudioContext;
@@ -21,51 +17,40 @@ export async function decodeTo16kMono(url: string): Promise<Float32Array> {
   return rendered.getChannelData(0);
 }
 
-export function transcribeAudio(
+export async function transcribeAudio(
   mediaUrl: string,
   model: string,
   onProgress: (pct: number, label: string) => void,
 ): Promise<CaptionChunk[]> {
-  return new Promise(async (resolve, reject) => {
-    let worker: Worker;
-    try {
-      worker = new Worker(new URL('../workers/whisper.worker.ts', import.meta.url), { type: 'module' });
-    } catch (e) { reject(e); return; }
-
-    worker.onmessage = (e) => {
-      const d = e.data;
-      if (d.type === 'progress' && d.info?.status === 'progress' && typeof d.info.progress === 'number') {
-        onProgress(Math.round(d.info.progress), `One-time download… ${Math.round(d.info.progress)}% (saved for next time)`);
-      } else if (d.type === 'status') {
-        onProgress(99, d.text);
-      } else if (d.type === 'result') {
-        const chunks: CaptionChunk[] = [];
-        const raw = Array.isArray(d.out?.chunks) ? d.out.chunks : [];
-        for (const ch of raw) {
-          const text = String(ch?.text || '').trim();
-          if (!text) continue;
-          const start = Number(ch?.timestamp?.[0] ?? 0);
-          const endRaw = ch?.timestamp?.[1];
-          const end = typeof endRaw === 'number' && endRaw > start ? endRaw : start + 2.5;
-          chunks.push({ start, end, text });
-        }
-        if (chunks.length === 0 && d.out?.text) {
-          chunks.push({ start: 0, end: 3, text: String(d.out.text).trim() });
-        }
-        worker.terminate();
-        resolve(chunks);
-      } else if (d.type === 'error') {
-        worker.terminate();
-        reject(new Error(d.message));
+  onProgress(2, 'Loading speech engine…');
+  const dynamicImport = (u: string) => new Function('u', 'return import(u)')(u);
+  const mod: any = await dynamicImport('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3');
+  const isLarge = model.includes('large');
+  const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const transcriber = await mod.pipeline('automatic-speech-recognition', model, {
+    device: hasWebGPU ? 'webgpu' : 'wasm',
+    dtype: isLarge ? (hasWebGPU ? { encoder_model: 'fp16', decoder_model_merged: 'q4' } : 'q8') : 'q8',
+    progress_callback: (info: any) => {
+      if (info?.status === 'progress' && typeof info.progress === 'number') {
+        onProgress(Math.round(info.progress), `One-time download… ${Math.round(info.progress)}% (saved for next time)`);
       }
-    };
-    worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'Worker crashed')); };
-
-    try {
-      onProgress(2, 'Reading audio waveform…');
-      const pcm = await decodeTo16kMono(mediaUrl);
-      const device = detectDevice();
-      worker.postMessage({ type: 'transcribe', model, audio: pcm, device }, [pcm.buffer]);
-    } catch (e) { worker.terminate(); reject(e); }
+    },
   });
+  onProgress(50, 'Reading audio waveform…');
+  const pcm = await decodeTo16kMono(mediaUrl);
+  onProgress(70, 'Creating timed captions…');
+  const out: any = await transcriber(pcm, { chunk_length_s: 20, stride_length_s: 4, return_timestamps: true });
+  const chunks: CaptionChunk[] = [];
+  const raw = Array.isArray(out?.chunks) ? out.chunks : [];
+  for (const ch of raw) {
+    const text = String(ch?.text || '').trim();
+    if (!text) continue;
+    const start = Number(ch?.timestamp?.[0] ?? 0);
+    const e = ch?.timestamp?.[1];
+    const end = typeof e === 'number' && e > start ? e : start + 2.5;
+    chunks.push({ start, end, text });
+  }
+  if (!chunks.length && out?.text) chunks.push({ start: 0, end: 3, text: String(out.text).trim() });
+  onProgress(100, 'Done');
+  return chunks;
 }
