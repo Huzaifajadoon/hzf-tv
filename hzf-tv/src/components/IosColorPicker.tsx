@@ -13,7 +13,7 @@ const IOS_SWATCHES = [
   '#FF9F0A',
   '#64D2FF',
   '#1E293B',
-  '#F8FAFC',
+  '#64748B',
 ];
 
 function hslToHex(h: number, s: number, l: number): string {
@@ -76,15 +76,20 @@ export function IosColorPicker({
   useEffect(() => {
     if (!open) return;
     const onDocDown = (e: MouseEvent | TouchEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      if (wrapRef.current && !wrapRef.current.contains([invalid URL] as Node)) {
         setOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', onDocDown);
     document.addEventListener('touchstart', onDocDown);
+    document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('mousedown', onDocDown);
       document.removeEventListener('touchstart', onDocDown);
+      document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
 
@@ -106,6 +111,8 @@ export function IosColorPicker({
           setOpen((v) => !v);
         }}
         title={title || label || 'Pick color'}
+        aria-label={title || label || 'Pick color'}
+        aria-expanded={open}
         className="hzf-glass-pill inline-flex cursor-pointer items-center gap-1.5 px-2 py-1 text-[10px] font-semibold"
       >
         {label && <span style={{ color: 'var(--hzf-text-muted)' }}>{label}</span>}
@@ -123,7 +130,7 @@ export function IosColorPicker({
         <div
           onClick={(e) => e.stopPropagation()}
           className={`hzf-glass-card absolute top-9 ${align === 'right' ? 'right-0' : 'left-0'} z-[120] flex w-60 flex-col gap-2.5 p-3 shadow-2xl`}
-          style={{ backgroundColor: 'rgba(18, 22, 32, 0.97)' }}
+          style={{ backgroundColor: 'var(--hzf-surface-elevated)' }}
         >
           <div className="flex items-center justify-between text-[10px] font-semibold" style={{ color: 'var(--hzf-text-muted)' }}>
             <span>{label ? `${label} Color` : 'Color Picker'}</span>
@@ -141,6 +148,7 @@ export function IosColorPicker({
                 onClick={() => setOpen(false)}
                 className="cursor-pointer opacity-75 hover:opacity-100"
                 title="Close"
+                aria-label="Close color picker"
               >
                 <X className="h-3 w-3" />
               </button>
