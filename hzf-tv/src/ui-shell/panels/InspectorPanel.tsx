@@ -954,10 +954,6 @@ export function InspectorPanel() {
                 <div className="flex justify-between"><span style={{ color: 'var(--hzf-text-muted)' }}>Transition Duration</span><span className="font-semibold tabular-nums">{transition.durationSec.toFixed(1)}s</span></div>
             </div>
           </div>
-
-              <input type="range" min={0} max={80} value={colorGrade.vignette} onChange={(e) => setColor({ vignette: Number(e.target.value) })} className="w-full" />
-            </label>
-          </div>
         </AccordionSection>
       );
     }
