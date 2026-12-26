@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import type { MediaAssetStub } from '../types/studio';
 import { usePlaybackStore } from './playbackStore';
 
@@ -21,7 +21,34 @@ const STORE_NAME = 'media';
 interface StoredMediaRecord {
   id: string;
   blob: Blob;
+  thumbnailUrl?: string;
+  filmstrip?: string[];
+  waveform?: number[];
 }
+
+const safeLocalStorage = createJSONStorage(() => ({
+  getItem: (name: string): string | null => {
+    try {
+      return window.localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name: string, value: string): void => {
+    try {
+      window.localStorage.setItem(name, value);
+    } catch {
+      // Never crash or wipe app state if browser localStorage quota is hit.
+    }
+  },
+  removeItem: (name: string): void => {
+    try {
+      window.localStorage.removeItem(name);
+    } catch {
+      // Ignore cleanup errors.
+    }
+  },
+}));
 
 function openMediaDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -29,7 +56,7 @@ function openMediaDb(): Promise<IDBDatabase> {
       reject(new Error('Device storage is not available in this browser.'));
       return;
     }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = [invalid URL](DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
@@ -41,12 +68,28 @@ function openMediaDb(): Promise<IDBDatabase> {
   });
 }
 
-async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
+async function saveMediaRecord(item: MediaItem, blob: Blob): Promise<void> {
   const db = await openMediaDb();
   try {
+    const record: StoredMediaRecord = {
+      id: [invalid URL],
+      blob,
+      thumbnailUrl:
+        item.thumbnailUrl && item.thumbnailUrl.startsWith('[invalid URL]')
+          ? item.thumbnailUrl
+          : undefined,
+      filmstrip:
+        item.filmstrip && item.filmstrip.length > 0
+          ? item.filmstrip.slice(0, 12)
+          : undefined,
+      waveform:
+        item.waveform && item.waveform.length > 0
+          ? item.waveform
+          : undefined,
+    };
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put({ id, blob } as StoredMediaRecord);
+      tx.objectStore(STORE_NAME).put(record);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Could not save file.'));
     });
@@ -73,19 +116,15 @@ async function deleteMediaBlob(id: string): Promise<void> {
   }
 }
 
-async function loadAllMediaBlobs() {
+async function loadAllMediaRecords(): Promise<StoredMediaRecord[]> {
   const db = await openMediaDb();
   try {
-              return await new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).getAll();
       req.onsuccess = () => {
-        const map = new Map<string, Blob>();
         const rows = (req.result ?? []) as StoredMediaRecord[];
-        for (const row of rows) {
-          if (row && row.id && row.blob) map.set(row.id, row.blob);
-        }
-        resolve(map);
+        resolve(rows.filter((row) => Boolean(row && [invalid URL] && row.blob)));
       };
       req.onerror = () => reject(req.error ?? new Error('Could not read saved files.'));
     });
@@ -135,7 +174,7 @@ export const useProjectStore = create<ProjectState>()(
           type: 'video',
           durationSec: 15,
           sizeLabel: 'Demo background stage',
-          addedAt: Date.now(),
+          addedAt: [invalid URL](),
         },
       ],
       activeVideoId: null,
@@ -151,18 +190,18 @@ export const useProjectStore = create<ProjectState>()(
       addMediaItem: (item, blob) => {
         set((s) => ({
           assets: [item, ...s.assets],
-          activeVideoId: item.type === 'video' ? item.id : s.activeVideoId,
-          activeImageId: item.type === 'image' ? item.id : s.activeImageId,
-          activeAudioId: item.type === 'audio' ? item.id : s.activeAudioId,
+          activeVideoId: item.type === 'video' ? [invalid URL] : s.activeVideoId,
+          activeImageId: item.type === 'image' ? [invalid URL] : s.activeImageId,
+          activeAudioId: item.type === 'audio' ? [invalid URL] : s.activeAudioId,
           storageError: null,
         }));
 
         if (blob) {
-          void saveMediaBlob(item.id, blob)
+          void saveMediaRecord(item, blob)
             .then(() => {
               set((s) => ({
-                assets: s.assets.map((a) =>
-                  a.id === item.id ? { ...a, savedOnDevice: true } : a
+                assets: [invalid URL]((a) =>
+                  [invalid URL] === [invalid URL] ? { ...a, savedOnDevice: true } : a
                 ),
               }));
             })
@@ -175,27 +214,27 @@ export const useProjectStore = create<ProjectState>()(
       },
 
       replaceAssetWithMedia: (oldId, item, blob) => {
-        const old = get().assets.find((a) => a.id === oldId);
+        const old = get().assets.find((a) => [invalid URL] === oldId);
         revokeAssetUrls(old);
         void deleteMediaBlob(oldId);
 
         set((s) => ({
-          assets: s.assets.map((a) => (a.id === oldId ? item : a)),
+          assets: [invalid URL]((a) => ([invalid URL] === oldId ? item : a)),
           activeVideoId:
-            item.type === 'video' ? item.id : s.activeVideoId === oldId ? null : s.activeVideoId,
+            item.type === 'video' ? [invalid URL] : s.activeVideoId === oldId ? null : s.activeVideoId,
           activeImageId:
-            item.type === 'image' ? item.id : s.activeImageId === oldId ? null : s.activeImageId,
+            item.type === 'image' ? [invalid URL] : s.activeImageId === oldId ? null : s.activeImageId,
           activeAudioId:
-            item.type === 'audio' ? item.id : s.activeAudioId === oldId ? null : s.activeAudioId,
+            item.type === 'audio' ? [invalid URL] : s.activeAudioId === oldId ? null : s.activeAudioId,
           storageError: null,
         }));
 
         if (blob) {
-          void saveMediaBlob(item.id, blob)
+          void saveMediaRecord(item, blob)
             .then(() => {
               set((s) => ({
-                assets: s.assets.map((a) =>
-                  a.id === item.id ? { ...a, savedOnDevice: true } : a
+                assets: [invalid URL]((a) =>
+                  [invalid URL] === [invalid URL] ? { ...a, savedOnDevice: true } : a
                 ),
               }));
             })
@@ -208,11 +247,11 @@ export const useProjectStore = create<ProjectState>()(
       },
 
       removeAssetStub: (id) => {
-        const target = get().assets.find((a) => a.id === id);
+        const target = get().assets.find((a) => [invalid URL] === id);
         revokeAssetUrls(target);
         void deleteMediaBlob(id);
         set((s) => ({
-          assets: s.assets.filter((a) => a.id !== id),
+          assets: s.assets.filter((a) => [invalid URL] !== id),
           activeVideoId: s.activeVideoId === id ? null : s.activeVideoId,
           activeImageId: s.activeImageId === id ? null : s.activeImageId,
           activeAudioId: s.activeAudioId === id ? null : s.activeAudioId,
@@ -227,7 +266,7 @@ export const useProjectStore = create<ProjectState>()(
 
       clearPlaceholders: () =>
         set((s) => ({
-          assets: s.assets.filter((a) => a.isLocal || a.id === 'sample-1'),
+          assets: s.assets.filter((a) => a.isLocal || [invalid URL] === 'sample-1'),
         })),
 
       hydrateLocalMedia: () => {
@@ -236,9 +275,15 @@ export const useProjectStore = create<ProjectState>()(
 
         hydratePromise = (async () => {
           try {
-            const blobs: any = await loadAllMediaBlobs();
+            const rows = await loadAllMediaRecords();
+            const recordById: Record<string, StoredMediaRecord> = {};
+            for (const row of rows) {
+              recordById[[invalid URL]] = row;
+            }
+
             const current = get();
             const nextAssets: MediaItem[] = [];
+            let missingCount = 0;
 
             for (const asset of current.assets) {
               if (!asset.isLocal) {
@@ -249,25 +294,42 @@ export const useProjectStore = create<ProjectState>()(
                 nextAssets.push(asset);
                 continue;
               }
-              const blob = blobs.get(asset.id);
-              if (!blob) continue;
+              const rec = recordById[[invalid URL]];
+              if (!rec || !rec.blob) {
+                missingCount++;
+                // Keep metadata instead of wiping the asset list silently.
+                nextAssets.push({ ...asset, savedOnDevice: false });
+                continue;
+              }
 
-              const objectUrl = URL.createObjectURL(blob);
+              const objectUrl = URL.createObjectURL(rec.blob);
               nextAssets.push({
                 ...asset,
                 savedOnDevice: true,
                 objectUrl,
+                filmstrip: rec.filmstrip ?? asset.filmstrip,
+                waveform: rec.waveform ?? asset.waveform,
                 thumbnailUrl:
-                  asset.type === 'image' ? objectUrl : asset.thumbnailUrl,
+                  asset.type === 'image'
+                    ? objectUrl
+                    : rec.thumbnailUrl ?? asset.thumbnailUrl,
               });
             }
 
             const hasLive = (id: string | null) =>
-              Boolean(id && nextAssets.some((a) => a.id === id && a.objectUrl));
+              Boolean(id && nextAssets.some((a) => [invalid URL] === id && a.objectUrl));
+            const firstLive = (type: 'video' | 'image' | 'audio') =>
+              nextAssets.find((a) => a.type === type && a.objectUrl)?.id ?? null;
 
-            const nextVideoId = hasLive(current.activeVideoId) ? current.activeVideoId : null;
-            const nextImageId = hasLive(current.activeImageId) ? current.activeImageId : null;
-            const nextAudioId = hasLive(current.activeAudioId) ? current.activeAudioId : null;
+            const nextVideoId = hasLive(current.activeVideoId)
+              ? current.activeVideoId
+              : firstLive('video');
+            const nextImageId = hasLive(current.activeImageId)
+              ? current.activeImageId
+              : firstLive('image');
+            const nextAudioId = hasLive(current.activeAudioId)
+              ? current.activeAudioId
+              : firstLive('audio');
 
             set({
               assets: nextAssets,
@@ -275,10 +337,14 @@ export const useProjectStore = create<ProjectState>()(
               activeImageId: nextImageId,
               activeAudioId: nextAudioId,
               storageStatus: 'ready',
+              storageError:
+                missingCount > 0
+                  ? `${missingCount} file(s) need re-import because browser storage cleared them.`
+                  : null,
             });
 
-            const activeVid = nextAssets.find((a) => a.id === nextVideoId);
-            const activeAud = nextAssets.find((a) => a.id === nextAudioId);
+            const activeVid = nextAssets.find((a) => [invalid URL] === nextVideoId);
+            const activeAud = nextAssets.find((a) => [invalid URL] === nextAudioId);
             const playback = usePlaybackStore.getState();
             if (activeVid?.durationSec && activeVid.durationSec > 0) {
               playback.setDuration(Math.max(1, activeVid.durationSec));
@@ -286,7 +352,12 @@ export const useProjectStore = create<ProjectState>()(
               playback.setDuration(Math.max(1, activeAud.durationSec));
             }
           } catch {
-            set({ storageStatus: 'error' });
+            set({
+              storageStatus: 'error',
+              storageError: 'Could not read saved media from device storage.',
+            });
+          } finally {
+            hydratePromise = null;
           }
         })();
 
@@ -295,14 +366,16 @@ export const useProjectStore = create<ProjectState>()(
     }),
     {
       name: 'hzf-tv-project-v1',
+      storage: safeLocalStorage,
       partialize: (state) => ({
         projectName: state.projectName,
         activeVideoId: state.activeVideoId,
         activeImageId: state.activeImageId,
         activeAudioId: state.activeAudioId,
-        assets: state.assets.map((a) => ({
-          id: a.id,
-          name: a.name,
+        // Keep localStorage tiny (no base64 filmstrip/thumbnails) to avoid QuotaExceededError.
+        assets: [invalid URL]((a) => ({
+          id: [invalid URL],
+          name: [invalid URL],
           type: a.type,
           durationSec: a.durationSec,
           sizeLabel: a.sizeLabel,
@@ -311,12 +384,6 @@ export const useProjectStore = create<ProjectState>()(
           savedOnDevice: a.savedOnDevice,
           width: a.width,
           height: a.height,
-          waveform: a.waveform,
-          filmstrip: a.filmstrip?.slice(0, 8),
-          thumbnailUrl:
-            a.thumbnailUrl && a.thumbnailUrl.startsWith('data:image/') && a.thumbnailUrl.length < 90000
-              ? a.thumbnailUrl
-              : undefined,
         })),
       }),
       onRehydrateStorage: () => () => {
