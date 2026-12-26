@@ -1215,11 +1215,11 @@ export function PreviewPanel() {
           const dest = audioCtx.createMediaStreamDestination();
           if (tempVideo && !videoMuted) {
             tempVideo.muted = false;
-            audioCtx.createMediaElementSource(tempVideo).connect(dest);
+            buildEqChain(audioCtx, audioCtx.createMediaElementSource(tempVideo), dest, audioMix);
           }
           if (tempAudio && !audioMuted) {
             tempAudio.muted = false;
-            audioCtx.createMediaElementSource(tempAudio).connect(dest);
+            buildEqChain(audioCtx, audioCtx.createMediaElementSource(tempAudio), dest, audioMix);
           }
           for (const at of dest.stream.getAudioTracks()) {
             tracksOut.push(at);
