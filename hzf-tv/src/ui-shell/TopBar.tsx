@@ -1,5 +1,7 @@
 import { Layers, Plus, Redo2, RotateCcw, Undo2, Zap } from 'lucide-react';
+import { useEffect } from 'react';
 import { LockBadge } from '../components/LockBadge';
+import { usePlaybackStore } from '../stores/playbackStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useTimelineStore } from '../stores/timelineStore';
 import { useUiStore } from '../stores/uiStore';
@@ -23,10 +25,35 @@ export function TopBar() {
 
   const importActive = mobileTab === 'media';
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = [invalid URL] as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        usePlaybackStore.getState().togglePlay();
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        useTimelineStore.getState().undo();
+        return;
+      }
+      if ((mod && e.key.toLowerCase() === 'z' && e.shiftKey) || (e.ctrlKey && e.key.toLowerCase() === 'y')) {
+        e.preventDefault();
+        useTimelineStore.getState().redo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <header
-      className="flex h-12 shrink-0 items-center justify-between gap-2 px-2.5"
-      style={{ color: 'var(--hzf-text)' }}
+      className="flex min-h-12 shrink-0 items-center justify-between gap-2 px-2.5"
+      style={{ color: 'var(--hzf-text)', paddingTop: 'env(safe-area-inset-top, 0px)' }}
     >
       {/* Brand */}
       <div className="flex min-w-0 items-center gap-2">
@@ -93,7 +120,8 @@ export function TopBar() {
           type="button"
           onClick={undo}
           disabled={pastLen === 0}
-          title={`Undo (${pastLen})`}
+          title={`Undo (${pastLen}) — Ctrl/Cmd+Z`}
+          aria-label={`Undo (${pastLen} steps)`}
           className="hzf-glass-pill inline-flex h-8 w-8 cursor-pointer items-center justify-center disabled:opacity-30"
         >
           <Undo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -102,13 +130,14 @@ export function TopBar() {
           type="button"
           onClick={redo}
           disabled={futureLen === 0}
-          title={`Redo (${futureLen})`}
+          title={`Redo (${futureLen}) — Ctrl/Cmd+Shift+Z`}
+          aria-label={`Redo (${futureLen} steps)`}
           className="hzf-glass-pill inline-flex h-8 w-8 cursor-pointer items-center justify-center disabled:opacity-30"
         >
           <Redo2 className="h-3.5 w-3.5" strokeWidth={2.2} />
         </button>
 
-        <div className="hidden items-center gap-1.5 lg:flex">
+        <div className="hidden items-center gap-1.5 md:flex">
           <LockBadge
             label="Layout"
             locked={locks.layoutLocked}
@@ -126,6 +155,7 @@ export function TopBar() {
             onClick={requestLayoutReset}
             disabled={locks.layoutLocked}
             title="Reset layout"
+            aria-label="Reset panel layout"
             className="hzf-glass-pill inline-flex h-8 w-8 cursor-pointer items-center justify-center disabled:opacity-30"
           >
             <RotateCcw className="h-3.5 w-3.5" />
