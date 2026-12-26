@@ -10,8 +10,6 @@ const isolationHeaders = {
 export default defineConfig({
   base: '/',
   plugins: [react(), tailwindcss()],
-  worker: { format: 'es' },
-  optimizeDeps: { exclude: ['@huggingface/transformers', 'onnxruntime-web'] },
   server: { headers: isolationHeaders },
   preview: { headers: isolationHeaders },
 });
