@@ -2,7 +2,7 @@
   "name": "hzf-tv",
   "private": true,
   "version": "0.1.0",
-  "description": "[invalid URL] - Free, AI-powered, cross-platform browser video editor (Step 1: Foundation & Customizable UI Shell)",
+  "description": "Jadoon Agency — free, AI-powered, in-browser video editor",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
