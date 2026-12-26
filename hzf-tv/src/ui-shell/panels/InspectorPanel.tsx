@@ -1185,35 +1185,188 @@ export function InspectorPanel() {
                 onChange={setShapeColor}
               />
             </div>
-            {shapes.map((sh, i) => (
-              <div key={sh.id} className="hzf-glass-card flex flex-col gap-2 p-2.5">
-                <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
-                  <span>Shape {i + 1} · {sh.kind}</span>
-                  <div className="flex items-center gap-1.5">
-                    <IosColorPicker
-                      value={sh.color}
-                      defaultValue="#0A84FF"
-                      align="right"
-                      onChange={(c) => updateShape(sh.id, { color: c })}
-                      title="Shape color"
-                    />
-                    <button type="button" onClick={() => removeShape(sh.id)} className="cursor-pointer text-red-400">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+            {shapes.map((sh, i) => {
+              const rot = sh.rotate ?? 0;
+              const blend = sh.blendMode ?? 'normal';
+              const cT = sh.cropTop ?? 0;
+              const cB = sh.cropBottom ?? 0;
+              const cL = sh.cropLeft ?? 0;
+              const cR = sh.cropRight ?? 0;
+              const hasCrop = cT > 0 || cB > 0 || cL > 0 || cR > 0;
+              return (
+                <div key={sh.id} className="hzf-glass-card flex flex-col gap-2.5 p-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold">
+                    <span>Shape {i + 1} · {sh.kind}</span>
+                    <div className="flex items-center gap-1.5">
+                      <IosColorPicker
+                        value={sh.color}
+                        defaultValue="#0A84FF"
+                        align="right"
+                        onChange={(c) => updateShape(sh.id, { color: c })}
+                        title="Shape color"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateShape(sh.id, {
+                            size: 100,
+                            opacity: 90,
+                            x: 0,
+                            y: 0,
+                            rotate: 0,
+                            blendMode: 'normal',
+                            cropTop: 0,
+                            cropBottom: 0,
+                            cropLeft: 0,
+                            cropRight: 0,
+                          })
+                        }
+                        title="Reset shape transform, blend, and crop"
+                        className="cursor-pointer rounded-md p-1 text-white/80 hover:bg-white/10 hover:text-white"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeShape(sh.id)}
+                        title="Delete shape"
+                        className="cursor-pointer rounded-md p-1 text-red-400 hover:bg-red-500/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 p-2">
+                    <div className="text-[9px] font-semibold uppercase tracking-wide text-white/60">Transform</div>
+                    <div className="grid grid-cols-2 gap-2 text-[10px]">
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Size {sh.size}px</span>
+                        <input
+                          type="range"
+                          min={24}
+                          max={320}
+                          value={sh.size}
+                          onChange={(e) => updateShape(sh.id, { size: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Opacity {sh.opacity}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={sh.opacity}
+                          onChange={(e) => updateShape(sh.id, { opacity: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>X {Math.round(sh.x)}%</span>
+                        <input
+                          type="range"
+                          min={-50}
+                          max={50}
+                          value={sh.x}
+                          onChange={(e) => updateShape(sh.id, { x: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Y {Math.round(sh.y)}%</span>
+                        <input
+                          type="range"
+                          min={-50}
+                          max={50}
+                          value={sh.y}
+                          onChange={(e) => updateShape(sh.id, { y: Number(e.target.value) })}
+                        />
+                      </label>
+                    </div>
+                    <label className="flex flex-col gap-0.5 text-[10px]">
+                      <span style={{ color: 'var(--hzf-text-muted)' }}>Rotate {rot}°</span>
+                      <input
+                        type="range"
+                        min={-180}
+                        max={180}
+                        value={rot}
+                        onChange={(e) => updateShape(sh.id, { rotate: Number(e.target.value) })}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 p-2 text-[10px]">
+                    <span className="font-semibold uppercase tracking-wide text-white/60">Blend Mode</span>
+                    <select
+                      value={blend}
+                      onChange={(e) => updateShape(sh.id, { blendMode: e.target.value })}
+                      className="rounded-md border border-white/15 bg-black/70 px-2 py-1 text-[10px] font-medium text-white outline-none"
+                    >
+                      {BLEND_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value} className="bg-neutral-900 text-white">
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 p-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-semibold uppercase tracking-wide text-white/60">Crop</span>
+                      {hasCrop && (
+                        <button
+                          type="button"
+                          onClick={() => updateShape(sh.id, { cropTop: 0, cropBottom: 0, cropLeft: 0, cropRight: 0 })}
+                          className="cursor-pointer rounded px-1.5 py-0.5 text-[9px] font-medium text-white/80 hover:bg-white/10 hover:text-white"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[10px]">
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Top {cT}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={45}
+                          value={cT}
+                          onChange={(e) => updateShape(sh.id, { cropTop: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Bottom {cB}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={45}
+                          value={cB}
+                          onChange={(e) => updateShape(sh.id, { cropBottom: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Left {cL}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={45}
+                          value={cL}
+                          onChange={(e) => updateShape(sh.id, { cropLeft: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-0.5">
+                        <span style={{ color: 'var(--hzf-text-muted)' }}>Right {cR}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={45}
+                          value={cR}
+                          onChange={(e) => updateShape(sh.id, { cropRight: Number(e.target.value) })}
+                        />
+                      </label>
+                    </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[10px]">
-                  <label className="flex flex-col gap-0.5">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Size {sh.size}px</span>
-                    <input type="range" min={24} max={260} value={sh.size} onChange={(e) => updateShape(sh.id, { size: Number(e.target.value) })} />
-                  </label>
-                  <label className="flex flex-col gap-0.5">
-                    <span style={{ color: 'var(--hzf-text-muted)' }}>Opacity {sh.opacity}%</span>
-                    <input type="range" min={10} max={100} value={sh.opacity} onChange={(e) => updateShape(sh.id, { opacity: Number(e.target.value) })} />
-                  </label>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </AccordionSection>
       );
