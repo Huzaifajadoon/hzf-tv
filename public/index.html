@@ -1286,6 +1286,7 @@
     // RENDER DAVINCI RESOLVE TIMELINE
     // =========================================================
     const mediaWaveCache = new Map();
+    const mediaThumbCache = new Map(); // clipId -> string[] dataURLs
     async function decodeAndCacheWaveform(clip) {
       if (!clip || !clip.mediaUrl) return;
       try {
@@ -2507,7 +2508,6 @@
     // 4) Real Auto Green Screen Chroma Key Pixel Pass
     // 5) Real Live Speech-to-Caption Transcription
     // =========================================================
-    const mediaThumbCache = new Map(); // clipId -> string[] dataURLs
     const liveMediaNodes = new Map();  // clipId -> { el, src, gain, bass, mid, treble, split, merge, inv }
 
     function ensureAudioCtx() {
@@ -3291,8 +3291,8 @@
 
       // Timeline Zoom & Fit
       $('tlZoomSlider').addEventListener('input', (e) => { state.pxPerSec = Number(e.target.value); renderTimeline(); });
-      $('tlZoomOutBtn').addEventListener('click', () => { state.pxPerSec = clamp(state.pxPerSec - 15, 35, 240); $('tlZoomSlider').value = state.pxPerSec; renderTimeline(); });
-      $('tlZoomInBtn').addEventListener('click', () => { state.pxPerSec = clamp(state.pxPerSec + 15, 35, 240); $('tlZoomSlider').value = state.pxPerSec; renderTimeline(); });
+      $('tlZoomOutBtn').addEventListener('click', () => { state.pxPerSec = clamp(state.pxPerSec - 15, 35, 500); $('tlZoomSlider').value = state.pxPerSec; renderTimeline(); });
+      $('tlZoomInBtn').addEventListener('click', () => { state.pxPerSec = clamp(state.pxPerSec + 15, 35, 500); $('tlZoomSlider').value = state.pxPerSec; renderTimeline(); });
       $('fitModeBtn').addEventListener('click', () => {
         state.fitMode = state.fitMode === 'edges' ? 'screen' : 'edges';
         $('fitModeLabel').textContent = state.fitMode === 'edges' ? 'Fit Edges' : 'Fit Screen';
