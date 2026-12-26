@@ -986,7 +986,7 @@
       if (uCount > 0 && uCapLeft <= 10) { ub.textContent = Math.max(1, uCapLeft); ub.classList.remove('hidden'); } else ub.classList.add('hidden');
       if (rCount > 0 && rCapLeft <= 10) { rb.textContent = Math.max(1, rCapLeft); rb.classList.remove('hidden'); } else rb.classList.add('hidden');
       $('undoBtn').style.opacity = uCount ? '1' : '0.45';
-      $('redoBtn').style.opacity = rRem ? '1' : '0.45';
+      $('redoBtn').style.opacity = rCount ? '1' : '0.45';
     }
 
     function formatTime(t) {
