@@ -2,7 +2,7 @@
   "name": "hzf-tv",
   "private": true,
   "version": "0.1.0",
-  "description": "HZF.TV - Free, AI-powered, cross-platform browser video editor (Step 1: Foundation & Customizable UI Shell)",
+  "description": "[invalid URL] - Free, AI-powered, cross-platform browser video editor (Step 1: Foundation & Customizable UI Shell)",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
@@ -18,7 +18,8 @@
     "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zustand": "^5.1.1"
+    "zustand": "^5.1.1",
+    "@imgly/background-removal": "^1.7.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
