@@ -102,26 +102,34 @@
       border: 1px solid rgba(255, 255, 255, 0.09);
       outline: none;
       touch-action: none;
+      pointer-events: none;
     }
     input[type="range"].glass-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 18px;
-      height: 18px;
+      width: 20px;
+      height: 20px;
       border-radius: 999px;
       background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
       border: 1px solid rgba(0, 0, 0, 0.25);
       box-shadow: 0 2px 8px rgba(0,0,0,0.55), inset 0 1px 0 #fff;
-      cursor: pointer;
+      cursor: grab;
+      pointer-events: auto;
     }
     input[type="range"].glass-slider::-moz-range-thumb {
-      width: 18px;
-      height: 18px;
+      width: 20px;
+      height: 20px;
       border-radius: 999px;
       background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
       border: 1px solid rgba(0, 0, 0, 0.25);
       box-shadow: 0 2px 8px rgba(0,0,0,0.55);
-      cursor: pointer;
+      cursor: grab;
+      pointer-events: auto;
+    }
+    .insp-card-dragging {
+      opacity: 0.72;
+      outline: 2px solid rgba(56,189,248,0.85);
+      transform: scale(0.99);
     }
 
     /* Scrollbars */
@@ -207,10 +215,13 @@
       <div class="glass-btn w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-xs tracking-tight text-white shrink-0" title="Jadoon Agency">
         JA
       </div>
-      <span class="font-semibold text-sm tracking-tight truncate hidden sm:inline">Jadoon Agency</span>
+      <span class="font-semibold text-xs sm:text-sm tracking-tight truncate">Jadoon Agency</span>
       <button id="aiToggleBtn" class="glass-btn rounded-full px-2.5 py-1.5 flex items-center gap-1.5 text-xs font-medium text-sky-300" title="Jadoon AI Command Center">
         <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
         <span>AI</span>
+      </button>
+      <button id="headerCopyCmdBtn" class="glass-btn w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white" title="Copy Command List">
+        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
       </button>
     </div>
 
@@ -246,7 +257,7 @@
           <span id="bgSwatchDot" class="w-4 h-4 rounded-full border border-white/40 inline-block" style="background:#ef233c"></span>
         </button>
 
-        <button id="previewZoomLockBtn" class="glass-btn rounded-full px-2 py-1 hidden sm:flex items-center gap-1 text-[11px]" title="Preview Zoom & Lock">
+        <button id="previewZoomLockBtn" class="glass-btn rounded-full px-2 py-1 flex items-center gap-1 text-[11px]" title="Preview Zoom & Lock">
           <i data-lucide="zoom-in" class="w-3 h-3 opacity-80"></i>
           <span id="previewZoomText">100%</span>
         </button>
@@ -355,10 +366,10 @@
           <i data-lucide="arrow-right-to-line" class="w-3 h-3"></i><span>End</span>
         </button>
         <button id="toolLink" class="glass-btn rounded-full px-2.5 py-1 text-[11px] flex items-center gap-1 shrink-0" title="Link / Unlink A/V or Merge Clips">
-          <i data-lucide="link-2" class="w-3 h-3"></i><span id="toolLinkText">Linked</span>
+          <i data-lucide="link-2" class="w-3 h-3"></i><span id="toolLinkText">Link</span>
         </button>
         <button id="toolSnap" class="glass-btn-active rounded-full px-2 py-1 text-[11px] flex items-center gap-1 shrink-0" title="Magnetic Snap (Click to adjust intensity)">
-          <i data-lucide="magnet" class="w-3 h-3"></i><span>Snap</span>
+          <i data-lucide="magnet" class="w-3 h-3"></i><span>Snap</span><i data-lucide="chevron-down" class="w-2.5 h-2.5 opacity-80"></i>
         </button>
         <button id="toolMark" class="glass-btn rounded-full px-2 py-1 text-[11px] flex items-center gap-1 shrink-0" title="Add Edit Marker / Color Tag">
           <i data-lucide="flag" class="w-3 h-3 text-amber-300"></i><span>Mark</span>
@@ -424,7 +435,7 @@
       <div class="flex items-center justify-between gap-2 px-3 py-1.5 border-t border-white/12 bg-black/30 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0 flex-1 max-w-[190px]">
           <button id="tlZoomOutBtn" class="opacity-70 hover:opacity-100"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
-          <input id="tlZoomSlider" type="range" min="35" max="240" step="5" value="80" class="glass-slider flex-1" />
+          <input id="tlZoomSlider" type="range" min="35" max="500" step="5" value="80" class="glass-slider flex-1" />
           <button id="tlZoomInBtn" class="opacity-70 hover:opacity-100"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
         </div>
 
@@ -967,12 +978,14 @@
     }
 
     function updateUndoBadges() {
-      const uRem = undoStack.length;
-      const rRem = redoStack.length;
+      const uCount = undoStack.length;
+      const rCount = redoStack.length;
+      const uCapLeft = Math.max(0, MAX_HISTORY - uCount);
+      const rCapLeft = Math.max(0, MAX_HISTORY - rCount);
       const ub = $('undoWarnBadge'), rb = $('redoWarnBadge');
-      if (uRem > 0 && uRem <= 10) { ub.textContent = uRem; ub.classList.remove('hidden'); } else ub.classList.add('hidden');
-      if (rRem > 0 && rRem <= 10) { rb.textContent = rRem; rb.classList.remove('hidden'); } else rb.classList.add('hidden');
-      $('undoBtn').style.opacity = uRem ? '1' : '0.45';
+      if (uCount > 0 && uCapLeft <= 10) { ub.textContent = Math.max(1, uCapLeft); ub.classList.remove('hidden'); } else ub.classList.add('hidden');
+      if (rCount > 0 && rCapLeft <= 10) { rb.textContent = Math.max(1, rCapLeft); rb.classList.remove('hidden'); } else rb.classList.add('hidden');
+      $('undoBtn').style.opacity = uCount ? '1' : '0.45';
       $('redoBtn').style.opacity = rRem ? '1' : '0.45';
     }
 
@@ -1272,15 +1285,52 @@
     // =========================================================
     // RENDER DAVINCI RESOLVE TIMELINE
     // =========================================================
-    function buildMiniWaveformSVG(color, isVoice) {
+    const mediaWaveCache = new Map();
+    async function decodeAndCacheWaveform(clip) {
+      if (!clip || !clip.mediaUrl) return;
+      try {
+        const resp = await fetch(clip.mediaUrl);
+        const arr = await resp.arrayBuffer();
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const decoded = await ac.decodeAudioData(arr);
+        const data = decoded.getChannelData(0);
+        const buckets = 56;
+        const step = Math.max(1, Math.floor(data.length / buckets));
+        const peaks = [];
+        for (let i = 0; i < buckets; i++) {
+          let max = 0;
+          const base = i * step;
+          for (let j = 0; j < step && base + j < data.length; j += Math.max(1, Math.floor(step / 64))) {
+            const v = Math.abs(data[base + j]);
+            if (v > max) max = v;
+          }
+          peaks.push(Math.max(0.08, Math.min(1, max)));
+        }
+        mediaWaveCache.set(clip.id, peaks);
+        if (decoded.duration && clip.dur === 8.0) clip.dur = Number(decoded.duration.toFixed(2));
+        await ac.close().catch(() => {});
+        renderTimeline();
+      } catch (_) {}
+    }
+
+    function buildMiniWaveformSVG(color, isVoice, clipId) {
+      const peaks = clipId ? mediaWaveCache.get(clipId) : null;
       const bars = [];
+      if (peaks && peaks.length) {
+        const vw = peaks.length * 4;
+        peaks.forEach((pk, i) => {
+          const h = Math.round(pk * 22);
+          bars.push(`<rect x="${i*4}" y="${14 - h/2}" width="2.5" height="${h}" rx="1.2" fill="${color}" opacity="0.9"/>`);
+        });
+        return `<svg class="w-full h-full opacity-95 pointer-events-none" viewBox="0 0 ${vw} 28" preserveAspectRatio="none">${bars.join('')}</svg>`;
+      }
       for (let i = 0; i < 42; i++) {
         const h = isVoice
           ? Math.round(4 + Math.abs(Math.sin(i * 0.72) * Math.cos(i * 0.29)) * 18)
           : Math.round(5 + Math.abs(Math.sin(i * 0.45 + 1.1)) * 12);
-        bars.push(`<rect x="${i*5}" y="${14 - h/2}" width="3" height="${h}" rx="1.5" fill="${color}" opacity="0.82"/>`);
+        bars.push(`<rect x="${i*5}" y="${14 - h/2}" width="3" height="${h}" rx="1.5" fill="${color}" opacity="0.55"/>`);
       }
-      return `<svg class="w-full h-full opacity-90 pointer-events-none" viewBox="0 0 210 28" preserveAspectRatio="none">${bars.join('')}</svg>`;
+      return `<svg class="w-full h-full opacity-85 pointer-events-none" viewBox="0 0 210 28" preserveAspectRatio="none">${bars.join('')}</svg>`;
     }
 
     function buildLiveFilmstrip(clip, widthPx) {
@@ -1427,7 +1477,7 @@
           if (clip.type === 'video' || clip.type === 'photo') {
             bgVisual = buildLiveFilmstrip(clip, wPx);
           } else if (clip.type === 'audio') {
-            bgVisual = `<div class="absolute inset-0">${buildMiniWaveformSVG(clip.trackId==='A1'?'#4ade80':'#fbbf24', clip.trackId==='A1')}</div>`;
+            bgVisual = `<div class="absolute inset-0">${buildMiniWaveformSVG(clip.trackId==='A1'?'#4ade80':'#fbbf24', clip.trackId==='A1', clip.id)}</div>`;
           } else if (clip.type === 'shape') {
             bgVisual = `<div class="absolute left-2 w-5 h-5 rounded-md border border-white/50 pointer-events-none" style="background:${clip.props.color}; border-radius:${clip.shapeKind==='circle'?'999px':'5px'}"></div>`;
           }
@@ -1440,6 +1490,7 @@
               <div class="flex items-center gap-1 shrink-0">
                 ${clip.linkedGroup ? '<span class="text-[9px] bg-black/55 px-1 rounded text-sky-300">⛓</span>' : ''}
                 ${Object.keys(clip.keyframes || {}).length ? '<span class="text-[9px] text-amber-300">◆</span>' : ''}
+                ${state.selectedClipId===clip.id ? `<button data-inline-edit="${clip.id}" class="pointer-events-auto w-4 h-4 rounded-full bg-sky-500/80 hover:bg-sky-400 text-white flex items-center justify-center text-[9px]" title="Edit Clip">✎</button>` : ''}
               </div>
             </div>
             <div class="trim-handle right-0" data-trim="right"></div>
@@ -1453,6 +1504,12 @@
             startClipDrag(e, clip, trimSide);
           });
 
+          const ie = clipEl.querySelector('[data-inline-edit]');
+          if (ie) ie.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            selectClip(clip.id);
+            openInspector();
+          });
           clipEl.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             selectClip(clip.id);
@@ -1797,11 +1854,12 @@
             </div>
           </div>`;
 
-        // Opacity, Blur & Blend Mode
+        // Opacity, Blur & Blend Mode (draggable section)
         html += `
-          <div class="glass rounded-2xl p-3 space-y-2.5">
-            <div class="text-xs font-semibold flex items-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5 text-purple-300"></i>Opacity & Blend</div>
+          <div data-insp-card="opacity" class="glass rounded-2xl p-3 space-y-2.5">
+            <div data-drag-handle="1" class="text-xs font-semibold flex items-center justify-between cursor-grab"><span class="flex items-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5 text-purple-300"></i>Opacity & Blend</span><span class="text-[9px] text-white/40">Hold to reorder</span></div>
             ${sliderRowHtml(clip, 'Opacity', 'opacity', 0, 100, 1, '%')}
+            ${sliderRowHtml(clip, 'Blend Intensity', 'blendIntensity', 0, 100, 1, '%', false)}
             ${sliderRowHtml(clip, 'Blur', 'blur', 0, 20, 0.5, 'px', false)}
             <div class="grid grid-cols-4 gap-1">
               ${['normal','multiply','screen','overlay','darken','lighten','difference','color-dodge'].map(m =>
@@ -1811,17 +1869,21 @@
           </div>`;
 
         if (clip.type === 'video' || clip.type === 'photo') {
-          // Color Grading LUTs + Live Sliders
+          const cachedFrames = mediaThumbCache.get(clip.id);
+          const lutThumbSrc = (clip.type === 'photo' && clip.mediaUrl) ? clip.mediaUrl : (cachedFrames && cachedFrames.length ? cachedFrames[Math.min(cachedFrames.length - 1, Math.floor(((state.playhead - clip.start) / Math.max(0.1, clip.dur)) * cachedFrames.length))] : '');
+          // Color Grading LUTs with live playhead frame preview
           html += `
-            <div class="glass rounded-2xl p-3 space-y-2.5">
-              <div class="flex items-center justify-between text-xs font-semibold">
+            <div data-insp-card="color" class="glass rounded-2xl p-3 space-y-2.5">
+              <div data-drag-handle="1" class="flex items-center justify-between text-xs font-semibold cursor-grab">
                 <span class="flex items-center gap-1.5"><i data-lucide="palette" class="w-3.5 h-3.5 text-pink-300"></i>Color Grading</span>
                 <button id="inspColorReset" class="text-[10px] text-white/60 hover:text-white">Reset</button>
               </div>
               <div class="grid grid-cols-5 gap-1.5">
                 ${LUT_PRESETS.map(l => `
                   <button data-lut="${l.id}" class="${clip.props.lut===l.id?'ring-2 ring-white':''} rounded-xl overflow-hidden flex flex-col bg-black/30">
-                    <div class="h-7 w-full" style="background:${l.grad}"></div>
+                    ${lutThumbSrc
+                      ? `<img src="${lutThumbSrc}" class="h-8 w-full object-cover" style="filter:${l.filter}" />`
+                      : `<div class="h-8 w-full" style="background:${l.grad}"></div>`}
                     <span class="text-[9px] py-0.5 text-center truncate px-0.5">${l.name}</span>
                   </button>`).join('')}
               </div>
@@ -1832,13 +1894,15 @@
               </div>
             </div>
 
-            <div class="glass rounded-2xl p-3 space-y-2">
-              <div class="text-xs font-semibold flex items-center gap-1.5"><i data-lucide="scissors" class="w-3.5 h-3.5 text-cyan-300"></i>Background Removal</div>
+            <div data-insp-card="bg" class="glass rounded-2xl p-3 space-y-2">
+              <div data-drag-handle="1" class="text-xs font-semibold flex items-center gap-1.5 cursor-grab"><i data-lucide="scissors" class="w-3.5 h-3.5 text-cyan-300"></i>Chroma Key & BG Removal</div>
               <div class="grid grid-cols-2 gap-1.5">
-                <button id="btnChromaGreen" class="${clip.props.chromaEnabled?'glass-btn-active':'glass-btn'} rounded-xl py-2 text-[11px] font-semibold">Auto Green Screen</button>
-                <button id="btnAiRemoveBg" class="${clip.props.bgRemoved?'glass-btn-active':'glass-btn'} rounded-xl py-2 text-[11px] font-semibold">AI Remove BG (Free)</button>
+                <button id="btnChromaGreen" class="${clip.props.chromaEnabled && clip.props.chromaColor!=='blue'?'glass-btn-active':'glass-btn'} rounded-xl py-2 text-[11px] font-semibold">Auto Green Screen</button>
+                <button id="btnChromaBlue" class="${clip.props.chromaEnabled && clip.props.chromaColor==='blue'?'glass-btn-active':'glass-btn'} rounded-xl py-2 text-[11px] font-semibold">Auto Blue Screen</button>
               </div>
-              <div class="text-[10px] text-white/55">Powered by open-source @imgly/background-removal in the full repo (optional remove.bg key supported).</div>
+              ${sliderRowHtml(clip, 'Key Tolerance', 'chromaTol', 10, 90, 1, '%', false)}
+              <button id="btnAiRemoveBg" class="${clip.props.bgRemoved?'glass-btn-active':'glass-btn'} w-full rounded-xl py-2 text-[11px] font-semibold">AI Remove BG (Free @imgly / remove.bg)</button>
+              <input id="removeBgApiKeyInput" type="password" value="${(localStorage.getItem('ja_removebg_key')||'').replace(/"/g,'&quot;')}" placeholder="Optional remove.bg API key (leave blank for 100% free)" class="glass-btn rounded-xl px-2.5 py-1.5 text-[10px] w-full bg-transparent outline-none" />
             </div>`;
         }
       }
@@ -1856,7 +1920,7 @@
           const val = Number(inp.value);
           clip.props[prop] = val;
           const out = $(`val_${prop}`);
-          if (out) out.textContent = `${val}${prop==='scale'||prop==='opacity'||prop==='clarity'||prop.startsWith('crop')||prop==='volume'||prop==='x'||prop==='y'?'%':prop==='rotation'?'°':prop==='blur'||prop==='fontSize'||prop==='cornerRadius'?'px':prop==='bass'||prop==='treble'?' dB':'s'}`;
+          if (out) out.textContent = `${val}${prop==='scale'||prop==='opacity'||prop==='blendIntensity'||prop==='chromaTol'||prop==='clarity'||prop.startsWith('crop')||prop==='volume'||prop==='x'||prop==='y'?'%':prop==='rotation'?'°':prop==='blur'||prop==='fontSize'||prop==='cornerRadius'?'px':prop==='bass'||prop==='treble'?' dB':'s'}`;
           if (prop === 'scale' && val % 5 === 0) haptic(6);
           renderStage();
         });
@@ -1997,35 +2061,90 @@
         Object.assign(clip.props, { lut: 'natural', exposure: 0, contrast: 0, saturation: 0 });
         renderStage(); renderInspector();
       });
-      const cg = $('btnChromaGreen');
-      if (cg) cg.addEventListener('click', () => {
-        clip.props.chromaEnabled = !clip.props.chromaEnabled;
-        if (clip.props.chromaEnabled && clip.type === 'photo' && clip.mediaUrl) {
-          applyRealChromaKey(clip.mediaUrl, (pngUrl) => { clip.mediaUrl = pngUrl; renderStage(); showToast('Green screen removed!'); });
+      const rbgKeyInp = $('removeBgApiKeyInput');
+      if (rbgKeyInp) rbgKeyInp.addEventListener('change', () => {
+        try { localStorage.setItem('ja_removebg_key', rbgKeyInp.value.trim()); } catch (_) {}
+      });
+      const runChroma = (mode) => {
+        clip.props.chromaColor = mode;
+        clip.props.chromaEnabled = !clip.props.chromaEnabled || clip.props._lastChroma !== mode;
+        clip.props._lastChroma = mode;
+        if (clip.props.chromaEnabled && (clip.type === 'photo' || clip.type === 'video') && clip.mediaUrl) {
+          if (clip.type === 'photo') {
+            applyRealChromaKey(clip.mediaUrl, mode, clip.props.chromaTol || 35, (pngUrl) => {
+              clip.mediaUrl = pngUrl; renderStage(); showToast(`${mode === 'blue' ? 'Blue' : 'Green'} screen removed!`);
+            });
+          } else {
+            showToast(`Live ${mode} screen key enabled (applies in Export)`);
+          }
         } else {
-          showToast(clip.props.chromaEnabled ? 'Green Screen keyed' : 'Chroma Key off');
+          showToast(clip.props.chromaEnabled ? `${mode} screen keyed` : 'Chroma Key off');
         }
         renderStage(); renderInspector();
-      });
+      };
+      const cg = $('btnChromaGreen');
+      if (cg) cg.addEventListener('click', () => runChroma('green'));
+      const cb = $('btnChromaBlue');
+      if (cb) cb.addEventListener('click', () => runChroma('blue'));
       const bgR = $('btnAiRemoveBg');
       if (bgR) bgR.addEventListener('click', async () => {
         clip.props.bgRemoved = !clip.props.bgRemoved;
         if (clip.props.bgRemoved && clip.type === 'photo' && clip.mediaUrl) {
           const bridge = await loadAiModelsBridge();
           if (bridge) {
-            showToast('Downloading free AI BG model...');
+            const apiKey = (localStorage.getItem('ja_removebg_key') || '').trim();
+            showToast(apiKey ? 'Calling remove.bg API...' : 'Running free @imgly BG removal...');
             try {
-              const transparentUrl = await bridge.removeBackgroundFree(clip.mediaUrl);
+              const transparentUrl = await bridge.removeBackgroundFree(clip.mediaUrl, (p) => showToast(`BG AI: ${p.stage}`), apiKey);
               clip.mediaUrl = transparentUrl;
               showToast('AI Background removed!');
             } catch (e) {
-              showToast('BG removal fallback: try Auto Green Screen');
+              showToast('BG removal error — check key/network or use Chroma Key');
             }
+          } else {
+            showToast('ai-models.js missing — move out of blob/main/ and redeploy');
           }
         } else {
-          showToast(clip.props.bgRemoved ? 'AI BG Removed (Free)' : 'BG restored');
+          showToast(clip.props.bgRemoved ? 'AI BG Removed' : 'BG restored');
         }
         renderStage(); renderInspector();
+      });
+
+      // Long-press drag reorder for inspector cards (mobile + PC)
+      const cards = Array.from(body.querySelectorAll('[data-insp-card]'));
+      cards.forEach(card => {
+        const handle = card.querySelector('[data-drag-handle]');
+        if (!handle) return;
+        let pressTimer = null, dragging = false;
+        handle.addEventListener('pointerdown', (e) => {
+          pressTimer = setTimeout(() => {
+            dragging = true;
+            card.classList.add('insp-card-dragging');
+            haptic(18);
+          }, 320);
+        });
+        const onMove = (e) => {
+          if (!dragging) return;
+          const others = Array.from(body.querySelectorAll('[data-insp-card]')).filter(c => c !== card);
+          for (const o of others) {
+            const r = o.getBoundingClientRect();
+            if (e.clientY > r.top && e.clientY < r.bottom) {
+              if (e.clientY < r.top + r.height / 2) body.insertBefore(card, o);
+              else body.insertBefore(card, o.nextSibling);
+              break;
+            }
+          }
+        };
+        const onUp = () => {
+          clearTimeout(pressTimer);
+          if (dragging) {
+            dragging = false;
+            card.classList.remove('insp-card-dragging');
+            showToast('Section order updated');
+          }
+        };
+        window.addEventListener('pointermove', onMove, { passive: true });
+        window.addEventListener('pointerup', onUp, { passive: true });
       });
     }
 
@@ -2256,29 +2375,58 @@
     // =========================================================
     // AI COMMAND ENGINE (FREE ACCESSIBILITY + VOICE)
     // =========================================================
+    function autoCorrectCommand(s) {
+      return s
+        .replace(/\bsplt\b/gi, 'split')
+        .replace(/\bcut\b/gi, 'split')
+        .replace(/\btilte\b|\btittle\b/gi, 'title')
+        .replace(/\bcaptin\b|\bcaptoin\b/gi, 'caption')
+        .replace(/\bcrcl\b|\bcircl\b/gi, 'circle')
+        .replace(/\bexprot\b|\bsave video\b/gi, 'export')
+        .replace(/\bdlete\b|\bremove clip\b/gi, 'delete')
+        .replace(/\brm bgm\b|\bno bgm\b/gi, 'remove bgm')
+        .trim();
+    }
+
     function runAiCommands(rawText) {
-      const cmds = rawText.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+      const cmds = rawText.split(/[,;\n]+/).map(s => autoCorrectCommand(s)).filter(Boolean);
       if (!cmds.length) return showToast('Enter at least one command');
       $('aiTaskProgressWrap').classList.remove('hidden');
       let done = 0;
+      const total = cmds.length;
       const qEl = $('aiQueueList');
-      qEl.innerHTML = cmds.map((c, i) => `<div id="ai-q-${i}" class="px-2.5 py-1 rounded-lg bg-white/5 text-white/75">⏳ ${c}</div>`).join('');
+      const renderQueue = () => {
+        const remaining = cmds.slice(done);
+        qEl.innerHTML = remaining.length
+          ? remaining.map(c => `<div class="px-2.5 py-1 rounded-lg bg-white/5 text-white/80">⏳ ${c}</div>`).join('')
+          : `<div class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-semibold">✓ All ${total} steps completed</div>`;
+      };
+      renderQueue();
 
       function step() {
-        if (done >= cmds.length) {
+        if (done >= total) {
           showToast('All commands complete!');
           return;
         }
-        const cmd = cmds[done].toLowerCase();
-        const row = $(`ai-q-${done}`);
+        const raw = cmds[done];
+        const cmd = raw.toLowerCase();
+        // Parse timestamps like "at 7s" or "at 2.5"
+        const tsMatch = cmd.match(/at\s+(\d+(?:\.\d+)?)\s*s?/);
+        if (tsMatch) {
+          state.playhead = clamp(parseFloat(tsMatch[1]), 0, state.duration);
+          renderPlayhead();
+        }
         try {
-          if (cmd.includes('split')) splitAtPlayhead();
-          else if (cmd.includes('trim left')) trimToPlayhead('left');
-          else if (cmd.includes('trim right')) trimToPlayhead('right');
-          else if (cmd.includes('title')) addTitleClip(cmds[done].replace(/add\s*title|title/i,'').trim() || 'Jadoon Title');
-          else if (cmd.includes('caption') || cmd.includes('sub')) addCaptionClip(cmds[done].replace(/add\s*caption|caption|sub/i,'').trim() || 'AI Generated Caption');
+          if (cmd.includes('import')) { $('importModal').classList.remove('hidden'); }
+          else if (cmd.includes('split')) splitAtPlayhead();
+          else if (cmd.includes('trim left') || cmd.includes('trim start')) trimToPlayhead('left');
+          else if (cmd.includes('trim right') || cmd.includes('trim end')) trimToPlayhead('right');
+          else if (cmd.includes('title')) addTitleClip(raw.replace(/add\s*title|write\s*text|title/i,'').trim() || 'Jadoon Title');
+          else if (cmd.includes('caption') || cmd.includes('sub')) addCaptionClip(raw.replace(/add\s*caption|caption|sub/i,'').trim() || 'AI Generated Caption');
           else if (cmd.includes('circle')) addShapeClip('circle');
           else if (cmd.includes('arrow')) addShapeClip('arrow');
+          else if (cmd.includes('pill')) addShapeClip('pill');
+          else if (cmd.includes('line')) addShapeClip('line');
           else if (cmd.includes('box') || cmd.includes('shape')) addShapeClip('rounded');
           else if (cmd.includes('16:9')) { state.aspect = '16:9'; renderStage(); }
           else if (cmd.includes('9:16')) { state.aspect = '9:16'; renderStage(); }
@@ -2294,19 +2442,21 @@
             const bgm = getTrackById('A2'); if (bgm) bgm.hidden = true;
           } else if (cmd.includes('undo')) { doUndo(); }
           else if (cmd.includes('redo')) { doRedo(); }
-          else if (cmd.includes('export')) { runExport(); }
+          else if (cmd.includes('export')) { runRealCanvasExport(); }
           else if (cmd.includes('delete')) { deleteSelectedClip(); }
           else if (cmd.includes('fps 60')) { state.fps = 60; }
           else if (cmd.includes('fps 24')) { state.fps = 24; }
-          if (row) { row.textContent = `✓ ${cmds[done]}`; row.className = 'px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300'; }
         } catch (_) {}
         done++;
-        const pct = Math.round((done / cmds.length) * 100);
+        const pct = Math.round((done / total) * 100);
         $('aiDoneText').textContent = `${pct}% Done`;
         $('aiRemText').textContent = `${100 - pct}% Remaining`;
         $('aiGreenBar').style.width = `${pct}%`;
+        renderQueue();
+        // Shorten live input text to show only unfinished steps
+        if ($('aiCmdInput')) $('aiCmdInput').value = cmds.slice(done).join(', ');
         renderAll();
-        setTimeout(step, 350);
+        setTimeout(step, 320);
       }
       step();
     }
@@ -2472,8 +2622,8 @@
       };
     }
 
-    // Real Auto Green Screen Chroma Key canvas helper
-    function applyRealChromaKey(imgSrc, onDone) {
+    // Real Auto Green & Blue Screen Chroma Key canvas helper with adjustable tolerance
+    function applyRealChromaKey(imgSrc, mode = 'green', tolPct = 35, onDone) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
@@ -2484,9 +2634,15 @@
         ctx.drawImage(img, 0, 0);
         const id = ctx.getImageData(0, 0, c.width, c.height);
         const d = id.data;
+        const ratio = Math.max(1.05, 1.55 - (tolPct / 100) * 0.6);
+        const minDom = Math.max(55, 130 - tolPct);
         for (let i = 0; i < d.length; i += 4) {
           const r = d[i], g = d[i + 1], b = d[i + 2];
-          if (g > 95 && g > r * 1.25 && g > b * 1.25) d[i + 3] = 0;
+          if (mode === 'blue') {
+            if (b > minDom && b > r * ratio && b > g * ratio) d[i + 3] = 0;
+          } else {
+            if (g > minDom && g > r * ratio && g > b * ratio) d[i + 3] = 0;
+          }
         }
         ctx.putImageData(id, 0, 0);
         onDone(c.toDataURL('image/png'));
@@ -2494,7 +2650,7 @@
       img.src = imgSrc;
     }
 
-    // Real Live Offscreen Canvas Video Export (MediaRecorder -> downloadable .webm/.mp4)
+    // Real Offscreen Canvas + Live Media + Audio Export Engine
     async function runRealCanvasExport() {
       const resMap = { '720p': [720, 1280], '1080p': [1080, 1920], '4k': [2160, 3840] };
       let [w, h] = resMap[exportRes] || [720, 1280];
@@ -2503,45 +2659,104 @@
       else if (state.aspect === '4:5') h = Math.round(w * 1.25);
 
       const off = document.createElement('canvas');
-      off.width = Math.min(w, 1280);
-      off.height = Math.round(off.width * (h / w));
+      off.width = w;
+      off.height = h;
       const ctx = off.getContext('2d');
 
-      const mimeCandidates = [
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm'
-      ];
-      const mimeType = mimeCandidates.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+      // Explicitly prefer MP4/HEVC when requested & supported; never select H.264
+      const mimeByFmt = {
+        'mp4-h265': ['video/mp4;codecs=hvc1', 'video/mp4;codecs=hev1', 'video/webm;codecs=vp9', 'video/webm'],
+        'webm-vp9': ['video/webm;codecs=vp9', 'video/webm'],
+        'webm-av1': ['video/webm;codecs=av01', 'video/webm;codecs=vp9', 'video/webm']
+      };
+      const candidates = mimeByFmt[exportFmt] || ['video/webm;codecs=vp9', 'video/webm'];
+      const mimeType = candidates.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
       if (!mimeType) {
         showToast('MediaRecorder not supported here — use Chrome/Edge');
         return;
       }
+      const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
 
+      // Preload real <img> and <video> elements for visual clips
+      const mediaCache = new Map();
+      const visualClips = state.clips.filter(c => (c.type === 'photo' || c.type === 'video') && c.mediaUrl);
+      for (const c of visualClips) {
+        if (c.type === 'photo') {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          await new Promise(res => { img.onload = res; img.onerror = res; img.src = c.mediaUrl; });
+          mediaCache.set(c.id, img);
+        } else {
+          const vid = document.createElement('video');
+          vid.crossOrigin = 'anonymous';
+          vid.muted = true;
+          vid.playsInline = true;
+          await new Promise(res => { vid.onloadeddata = res; vid.onerror = res; vid.src = c.mediaUrl; });
+          mediaCache.set(c.id, vid);
+        }
+      }
+
+      // Mix live audio tracks into export stream
       const stream = off.captureStream(state.fps);
+      let expAudioCtx = null;
+      const expAudioEls = [];
+      const audClips = state.clips.filter(c => c.type === 'audio' && c.mediaUrl && !getTrackById(c.trackId)?.hidden);
+      if (audClips.length && (window.AudioContext || window.webkitAudioContext)) {
+        try {
+          expAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          const dest = expAudioCtx.createMediaStreamDestination();
+          for (const ac of audClips) {
+            const el = new Audio(ac.mediaUrl);
+            el.crossOrigin = 'anonymous';
+            const srcNode = expAudioCtx.createMediaElementSource(el);
+            const gain = expAudioCtx.createGain();
+            gain.gain.value = (ac.props.volume ?? 100) / 100;
+            srcNode.connect(gain).connect(dest);
+            expAudioEls.push({ el, clip: ac, started: false });
+          }
+          dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+        } catch (_) {}
+      }
+
       const chunks = [];
-      const rec = new MediaRecorder(stream, { mimeType });
+      const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: exportRes === '1080p' ? 8_000_000 : 4_500_000 });
       rec.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
       rec.onstop = () => {
+        expAudioEls.forEach(a => { try { a.el.pause(); } catch (_) {} });
+        if (expAudioCtx) expAudioCtx.close().catch(() => {});
         const blob = new Blob(chunks, { type: mimeType });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `jadoon-agency-${exportRes}.webm`;
+        a.download = `jadoon-agency-${exportRes}.${ext}`;
         a.click();
-        $('exportStatusLabel').textContent = 'Download complete!';
-        showToast('Real video exported & downloaded!');
-        setTimeout(() => { $('exportProgressWrap').classList.add('hidden'); $('exportModal').classList.add('hidden'); }, 900);
+        $('exportStatusLabel').textContent = `Downloaded .${ext.toUpperCase()} (${mimeType.split(';')[0]})`;
+        showToast(ext === 'webm' && exportFmt === 'mp4-h265' ? 'Browser lacks native HEVC mux — saved lossless WebM VP9!' : `Exported ${exportRes} .${ext.toUpperCase()}!`);
+        setTimeout(() => { $('exportProgressWrap').classList.add('hidden'); $('exportModal').classList.add('hidden'); }, 1200);
       };
 
       const wrap = $('exportProgressWrap');
       wrap.classList.remove('hidden');
-      $('exportStatusLabel').textContent = 'Recording real timeline frames...';
+      $('exportStatusLabel').textContent = 'Rendering full timeline + audio...';
       rec.start();
 
-      const totalFrames = Math.min(Math.round(state.duration * 15), 180);
-      const stepT = state.duration / totalFrames;
+      const exportFps = Math.min(state.fps, 30);
+      const totalFrames = Math.max(1, Math.round(state.duration * exportFps));
+      const frameMs = 1000 / exportFps;
+
       for (let i = 0; i <= totalFrames; i++) {
-        const t = i * stepT;
+        const t = (i / totalFrames) * state.duration;
+        // Start/stop audio clips synced to t
+        expAudioEls.forEach(item => {
+          const inRange = t >= item.clip.start && t <= item.clip.start + item.clip.dur;
+          if (inRange && !item.started) {
+            item.started = true;
+            try { item.el.currentTime = Math.max(0, t - item.clip.start); item.el.play().catch(() => {}); } catch (_) {}
+          } else if (!inRange && item.started) {
+            item.started = false;
+            try { item.el.pause(); } catch (_) {}
+          }
+        });
+
         ctx.fillStyle = state.bgColor;
         ctx.fillRect(0, 0, off.width, off.height);
 
@@ -2550,18 +2765,30 @@
           return tr && !tr.hidden && c.type !== 'audio' && t >= c.start && t <= c.start + c.dur;
         });
 
-        active.forEach(clip => {
+        for (const clip of active) {
           const p = clip.props;
           const sc = evalKeyframedProp(clip, 'scale', t) / 100;
           const rot = (evalKeyframedProp(clip, 'rotation', t) * Math.PI) / 180;
-          const op = evalKeyframedProp(clip, 'opacity', t) / 100;
+          const op = (evalKeyframedProp(clip, 'opacity', t) / 100) * ((p.blendIntensity ?? 100) / 100);
           const cx = off.width / 2 + (evalKeyframedProp(clip, 'x', t) / 100) * off.width;
           const cy = off.height / 2 + (evalKeyframedProp(clip, 'y', t) / 100) * off.height;
+          const lut = LUT_PRESETS.find(l => l.id === p.lut);
+          const filterStr = [
+            lut && lut.filter !== 'none' ? lut.filter : '',
+            p.exposure ? `brightness(${1 + p.exposure / 100})` : '',
+            p.contrast ? `contrast(${1 + p.contrast / 100})` : '',
+            p.saturation ? `saturate(${1 + p.saturation / 100})` : '',
+            p.blur ? `blur(${p.blur}px)` : ''
+          ].filter(Boolean).join(' ') || 'none';
+
           ctx.save();
           ctx.globalAlpha = clamp(op, 0, 1);
+          ctx.globalCompositeOperation = p.blendMode && p.blendMode !== 'normal' ? p.blendMode : 'source-over';
+          ctx.filter = filterStr;
           ctx.translate(cx, cy);
           ctx.rotate(rot);
           ctx.scale(sc, sc);
+
           if (clip.type === 'shape') {
             ctx.fillStyle = p.color || '#2563EB';
             if (clip.shapeKind === 'circle') {
@@ -2588,20 +2815,33 @@
             ctx.fillStyle = p.color || '#ffffff';
             ctx.fillText(text, 0, ty);
           } else {
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-            ctx.fillRect(-off.width * 0.36, -off.height * 0.22, off.width * 0.72, off.height * 0.44);
-            ctx.fillStyle = '#ffffff';
-            ctx.font = `600 ${Math.round(off.width * 0.04)}px Inter, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillText(clip.label, 0, 0);
+            const media = mediaCache.get(clip.id);
+            if (media) {
+              if (clip.type === 'video' && media.readyState >= 1) {
+                const targetT = Math.max(0, (t - clip.start) * (clip.speed || 1));
+                if (Math.abs(media.currentTime - targetT) > 0.04) {
+                  await new Promise(res => {
+                    const done = () => { media.removeEventListener('seeked', done); res(); };
+                    media.addEventListener('seeked', done);
+                    try { media.currentTime = targetT; } catch (_) { res(); }
+                    setTimeout(res, 120);
+                  });
+                }
+              }
+              const mw = media.videoWidth || media.naturalWidth || off.width;
+              const mh = media.videoHeight || media.naturalHeight || off.height;
+              const fit = Math.min((off.width * 0.92) / mw, (off.height * 0.92) / mh);
+              const dw = mw * fit, dh = mh * fit;
+              ctx.drawImage(media, -dw / 2, -dh / 2, dw, dh);
+            }
           }
           ctx.restore();
-        });
+        }
 
         const pct = Math.round((i / totalFrames) * 100);
         $('exportPctLabel').textContent = `${pct}%`;
         $('exportProgressBar').style.width = `${pct}%`;
-        await new Promise(r => setTimeout(r, 32));
+        await new Promise(r => setTimeout(r, Math.max(4, Math.min(28, frameMs))));
       }
       rec.stop();
     }
@@ -2694,14 +2934,20 @@
           if (!ep) return showToast('Enter an API endpoint URL');
           showToast(`Sending to ${activeProProvider.toUpperCase()}...`);
           // Fallback directly to local command engine if offline/CORS blocks direct browser API call
+          const apiKey = $('proAgentKey').value.trim();
           try {
             const bridge = await loadAiModelsBridge();
-            if (bridge && activeProProvider === 'webhook') {
-              const res = await bridge.callExternalProAgent(ep, { clips: state.clips, aspect: state.aspect }, prompt);
-              if (res && res.commands) runAiCommands(res.commands);
-              return;
+            if (bridge) {
+              const res = await bridge.callExternalProAgent(activeProProvider, ep, apiKey, { clips: state.clips, aspect: state.aspect, fps: state.fps }, prompt);
+              if (res && res.commands) {
+                showToast(`${activeProProvider.toUpperCase()} responded!`);
+                runAiCommands(res.commands);
+                return;
+              }
             }
-          } catch (_) {}
+          } catch (err) {
+            showToast(`${activeProProvider.toUpperCase()} failed (${err.message}) — running local engine`);
+          }
           runAiCommands(prompt);
         });
       }
@@ -2719,6 +2965,11 @@
       $('redoBtn').addEventListener('click', doRedo);
       $('topImportBtn').addEventListener('click', () => $('importModal').classList.remove('hidden'));
       $('aiToggleBtn').addEventListener('click', () => $('aiModal').classList.remove('hidden'));
+      const hcp = $('headerCopyCmdBtn');
+      if (hcp) hcp.addEventListener('click', () => {
+        const list = 'split at 3s, trim left, trim right, add title HOOK, add caption Sub, add circle, add arrow, aspect 16:9, aspect 9:16, remove bgm, keep bgm, mute bgm, fps 60, undo, redo, delete, export';
+        navigator.clipboard?.writeText(list).then(() => showToast('Commands copied!')).catch(() => showToast(list));
+      });
       $('aspectBtn').addEventListener('click', () => $('aspectModal').classList.remove('hidden'));
       $('bgBtn').addEventListener('click', () => $('bgModal').classList.remove('hidden'));
       $('saveBtn').addEventListener('click', () => $('exportModal').classList.remove('hidden'));
@@ -2778,6 +3029,7 @@
         $('importModal').classList.add('hidden');
         showToast(`Imported audio ${f.name}`);
         renderAll();
+        decodeAndCacheWaveform(state.clips[state.clips.length - 1]);
       });
 
       // Modal shapes row
