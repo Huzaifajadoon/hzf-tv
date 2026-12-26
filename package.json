@@ -8,13 +8,6 @@
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy"
   },
-  "dependencies": {
-    "@huggingface/transformers": "^3.0.2",
-    "@imgly/background-removal": "^1.5.5",
-    "demucs-web": "^1.0.0",
-    "onnxruntime-web": "^1.29.0",
-    "web-audio-separation": "^1.0.0"
-  },
   "devDependencies": {
     "wrangler": "^3.90.0"
   }
