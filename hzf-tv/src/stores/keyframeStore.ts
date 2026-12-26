@@ -35,6 +35,12 @@ export interface ShapeOverlay {
   size: number;
   x: number;
   y: number;
+  rotate?: number;
+  blendMode?: string;
+  cropTop?: number;
+  cropBottom?: number;
+  cropLeft?: number;
+  cropRight?: number;
 }
 
 export function applyEasing(t: number, easing: EasingType): number {
@@ -148,6 +154,12 @@ export const useKeyframeStore = create<KeyframeStoreState>()(
               size: 100,
               x: 0,
               y: 0,
+              rotate: 0,
+              blendMode: 'normal',
+              cropTop: 0,
+              cropBottom: 0,
+              cropLeft: 0,
+              cropRight: 0,
             },
           ],
         })),
