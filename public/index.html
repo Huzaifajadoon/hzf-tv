@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Jadoon Agency — Your Free AI powered editor</title>
+  <meta name="theme-color" content="#07050c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Jadoon Agency" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <script src="https://cdn.jsdelivr.net/npm/tailwindcss-cdn@3.4.10/tailwindcss.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
@@ -414,6 +420,7 @@
 
         <!-- Right: + Add (AI References) & + New (Project) -->
         <div class="flex items-center gap-2 shrink-0 pt-1">
+          <button id="installAppBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap" title="Install as App on Phone, PC, Mac, or iPhone"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>Install</span></button>
           <button id="hubTopAddRefBtn" class="lg-btn rounded-full px-3 py-1.5 text-[11px] font-semibold flex items-center gap-1.5 whitespace-nowrap" title="Add AI Reference Preset">
             <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i><span>Add</span>
           </button>
@@ -978,6 +985,22 @@
     <button data-ctx="link" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2"><i data-lucide="link-2" class="w-3.5 h-3.5"></i>Link / Unlink</button>
     <button data-ctx="reset" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>Reset</button>
     <button data-ctx="delete" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-red-300"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Delete</button>
+  </div>
+
+  <!-- Install App Guide Modal (for iPhone / Mac Safari & fallback) -->
+  <div id="installGuideModal" class="hidden fixed inset-0 z-[85] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="lg-sheet w-full max-w-sm rounded-3xl p-5 space-y-3 text-xs leading-relaxed anim-in">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold">Install Jadoon Agency App</h3>
+        <button data-close="installGuideModal" class="lg-btn w-7 h-7 rounded-full flex items-center justify-center"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      </div>
+      <div class="space-y-2 text-purple-100/85">
+        <p><b>Android (Chrome / Edge):</b> Tap the 3-dot menu → <b>Install app</b> (or <b>Add to Home screen</b>).</p>
+        <p><b>iPhone / iPad (Safari):</b> Tap the <b>Share</b> button → <b>Add to Home Screen</b> → <b>Add</b>.</p>
+        <p><b>Windows PC (Chrome / Edge):</b> Click the <b>Install</b> icon inside the address bar on the right.</p>
+        <p><b>Mac (Safari / Chrome):</b> In Safari choose <b>File → Add to Dock</b>; in Chrome click the <b>Install</b> icon in the address bar.</p>
+      </div>
+    </div>
   </div>
 
   <!-- Toast & AI Success/Fail Card -->
@@ -2958,6 +2981,32 @@
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('aiModal').classList.remove('hidden'); }
     });
+
+    // PWA Service Worker + Native Install Prompt
+    let deferredInstallPrompt = null;
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      $('installAppBtn')?.classList.add('hidden');
+      toast('Jadoon Agency installed as an app!');
+    });
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isStandalone) $('installAppBtn')?.classList.add('hidden');
+    $('installAppBtn').onclick = async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+      } else {
+        $('installGuideModal').classList.remove('hidden');
+      }
+    };
 
     if (window.lucide) lucide.createIcons();
   }
