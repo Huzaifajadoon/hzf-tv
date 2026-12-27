@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -258,6 +257,13 @@
         <button id="hubAiBtn" class="lg-btn rounded-full px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
           <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Jadoon AI</span>
         </button>
+        <button id="backupProjBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1" title="Export full project backup JSON">
+          <i data-lucide="download" class="w-3 h-3"></i>Backup
+        </button>
+        <button id="restoreProjBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1" title="Import project backup JSON">
+          <i data-lucide="upload" class="w-3 h-3"></i>Load
+        </button>
+        <input id="restoreProjInput" type="file" accept=".json,application/json" class="hidden"/>
         <button id="newProjectBtn" class="lg-btn-solid rounded-full px-3.5 py-1.5 text-xs font-bold flex items-center gap-1">
           <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>New</span>
         </button>
@@ -1039,6 +1045,77 @@
     Object.assign(state, d);
     updateUndoBadges();
     saveProjects();
+    // Backup & Restore Project JSON
+    $('backupProjBtn')?.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ app: 'Jadoon Agency Studio', version: 3, exportedAt: new Date().toISOString(), projects, references }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'jadoon-studio-backup.json'; a.click();
+      haptic(12); toast('Project backup downloaded');
+    });
+    $('restoreProjBtn')?.addEventListener('click', () => $('restoreProjInput')?.click());
+    $('restoreProjInput')?.addEventListener('change', async (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (Array.isArray(data.projects)) { projects = data.projects; saveProjects(); renderHub(); toast(`Loaded ${projects.length} projects`); haptic([10, 20, 10]); }
+        else toast('Invalid backup file');
+      } catch { toast('Could not read backup JSON'); }
+      e.target.value = '';
+    });
+
+    // Multi-touch Pinch-to-Zoom & Rotate gesture on #stageCanvas
+    const stgEl = $('stageCanvas');
+    let pinchState = null;
+    stgEl?.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        const sel = getClipById(selectedClipId);
+        if (!sel || sel.group !== 'visual') return;
+        if (getLayerMeta(`v-${sel.layerIdx}`).locked) { toast('Layer is locked'); return; }
+        const [a, b] = [e.touches[0], e.touches[1]];
+        pinchState = {
+          id: sel.id,
+          dist: Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY),
+          ang: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI,
+          origScale: sel.props.scale ?? 100,
+          origRot: sel.props.rotation ?? 0
+        };
+      }
+    }, { passive: true });
+    stgEl?.addEventListener('touchmove', (e) => {
+      if (pinchState && e.touches.length === 2) {
+        const sel = getClipById(pinchState.id); if (!sel) return;
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+        const ang = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI;
+        sel.props.scale = clamp(Math.round(pinchState.origScale * (dist / Math.max(10, pinchState.dist))), 10, 400);
+        sel.props.rotation = clamp(Math.round(pinchState.origRot + (ang - pinchState.ang)), -180, 180);
+        renderStage();
+      }
+    }, { passive: true });
+    stgEl?.addEventListener('touchend', () => {
+      if (pinchState) { pinchState = null; pushUndo(); haptic(8); renderTimeline(); }
+    });
+
+    // Long-press drag reorder for Inspector cards ([data-insp-card])
+    const inspBody = $('inspectorBody');
+    let dragCard = null, lpTimer = null;
+    inspBody?.addEventListener('pointerdown', (e) => {
+      const card = e.target.closest?.('[data-insp-card]');
+      if (!card || e.target.closest?.('input,button,select,textarea')) return;
+      lpTimer = setTimeout(() => { dragCard = card; card.style.opacity = '0.72'; haptic(16); }, 320);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragCard || !inspBody) return;
+      const under = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-insp-card]');
+      if (under && under !== dragCard) {
+        const r = under.getBoundingClientRect();
+        inspBody.insertBefore(dragCard, e.clientY < r.top + r.height / 2 ? under : under.nextSibling);
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      clearTimeout(lpTimer);
+      if (dragCard) { dragCard.style.opacity = ''; dragCard = null; haptic(8); }
+    });
+
     renderAll();
   }
 
@@ -1253,8 +1330,53 @@
   // =========================================================
   // CHROMA KEY (WITH AUTOMATIC SCREEN DETECTION)
   // =========================================================
+  function applyChromaPixels(ctx, w, h, mode, tolPct) {
+    const id = ctx.getImageData(0, 0, w, h);
+    const d = id.data;
+    const ratio = Math.max(1.05, 1.55 - (tolPct / 100) * 0.6);
+    const minDom = Math.max(55, 130 - tolPct);
+    let hits = 0;
+    const total = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const match = mode === 'blue' ? (b > minDom && b > r * ratio && b > g * ratio) : (g > minDom && g > r * ratio && g > b * ratio);
+      if (match) { d[i + 3] = 0; hits++; }
+    }
+    if (hits / total >= 0.02) ctx.putImageData(id, 0, 0);
+    return hits / total;
+  }
+
   function inspectAndChromaKey(clip, mode, tolPct) {
     if (!clip.mediaUrl) { toast('Import a photo or video first'); return; }
+    if (clip.type === 'video') {
+      const v = document.createElement('video');
+      v.crossOrigin = 'anonymous'; v.muted = true; v.playsInline = true; v.src = clip.mediaUrl;
+      v.onloadeddata = () => {
+        const sampleT = clamp((state.playhead - clip.start) * (clip.speed || 1), 0, Math.max(0.05, v.duration - 0.05));
+        v.onseeked = () => {
+          const c = document.createElement('canvas');
+          c.width = Math.min(320, v.videoWidth || 320);
+          c.height = Math.min(320, v.videoHeight || 180);
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+          const pct = applyChromaPixels(ctx, c.width, c.height, mode, tolPct);
+          if (pct < 0.02) {
+            toast(`No ${mode} screen detected in this video`);
+            haptic([20, 30, 20]);
+            return;
+          }
+          clip.props.chromaEnabled = true;
+          clip.props.chromaColor = mode;
+          clip.props.chromaTolerance = tolPct;
+          haptic(12);
+          toast(`${mode === 'blue' ? 'Blue' : 'Green'} screen enabled for video (${Math.round(pct * 100)}% keyed)`);
+          renderStage(); renderInspector();
+        };
+        v.currentTime = sampleT;
+      };
+      v.onerror = () => toast('Could not sample video frame for chroma key');
+      return;
+    }
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -1262,28 +1384,18 @@
       c.width = img.naturalWidth || 400; c.height = img.naturalHeight || 400;
       const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0);
-      const id = ctx.getImageData(0, 0, c.width, c.height);
-      const d = id.data;
-      const ratio = Math.max(1.05, 1.55 - (tolPct / 100) * 0.6);
-      const minDom = Math.max(55, 130 - tolPct);
-      let hits = 0;
-      const total = d.length / 4;
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], g = d[i + 1], b = d[i + 2];
-        const match = mode === 'blue' ? (b > minDom && b > r * ratio && b > g * ratio) : (g > minDom && g > r * ratio && g > b * ratio);
-        if (match) { d[i + 3] = 0; hits++; }
-      }
-      if (hits / total < 0.02) {
+      const pct = applyChromaPixels(ctx, c.width, c.height, mode, tolPct);
+      if (pct < 0.02) {
         toast(`No ${mode} screen detected in this media`);
         haptic([20, 30, 20]);
         return;
       }
-      ctx.putImageData(id, 0, 0);
       clip.props.chromaEnabled = true;
       clip.props.chromaColor = mode;
+      clip.props.chromaTolerance = tolPct;
       clip.mediaUrl = c.toDataURL('image/png');
       haptic(12);
-      toast(`${mode === 'blue' ? 'Blue' : 'Green'} screen removed (${Math.round((hits/total)*100)}% keyed)`);
+      toast(`${mode === 'blue' ? 'Blue' : 'Green'} screen removed (${Math.round(pct * 100)}% keyed)`);
       renderStage(); renderInspector();
     };
     img.src = clip.mediaUrl;
@@ -1390,6 +1502,18 @@
       ].filter(Boolean).join(' ') || 'none';
       wrap.style.filter = filterStr;
       wrap.style.clipPath = `inset(${cT}% ${cR}% ${cB}% ${cL}% round ${rad}px)`;
+
+      // Transition-in visual preview (first 0.5s of clip)
+      const tr = p.transitionIn || 'none';
+      const elapsedIn = state.playhead - clip.start;
+      if (tr !== 'none' && elapsedIn >= 0 && elapsedIn < 0.5) {
+        const k = clamp(elapsedIn / 0.5, 0, 1);
+        if (tr === 'fade') wrap.style.opacity = clamp(op * k, 0, 1);
+        else if (tr === 'flash') wrap.style.filter = (filterStr === 'none' ? '' : filterStr + ' ') + `brightness(${1 + (1 - k) * 2.2})`;
+        else if (tr === 'zoom') wrap.style.transform = `translate(${tx}%, ${ty}%) rotate(${rot}deg) scale(${sc * (0.65 + 0.35 * k)})`;
+        else if (tr === 'slide') wrap.style.transform = `translate(${tx + (1 - k) * 45}%, ${ty}%) rotate(${rot}deg) scale(${sc})`;
+        else if (tr === 'blur') wrap.style.filter = (filterStr === 'none' ? '' : filterStr + ' ') + `blur(${Math.round((1 - k) * 14)}px)`;
+      }
 
       if (clip.type === 'photo' && clip.mediaUrl) {
         const img = document.createElement('img');
@@ -2244,6 +2368,8 @@
       const ts = c.match(/at\s+(\d+(?:\.\d+)?)\s*s?/);
       if (ts) { state.playhead = clamp(parseFloat(ts[1]), 0, getTimelineDuration()); renderPlayhead(); }
 
+      const numMatch = (re) => { const m = c.match(re); return m ? parseFloat(m[1]) : null; };
+      const sel = getClipById(selectedClipId);
       if (c.includes('import')) $('importModal').classList.remove('hidden');
       else if (c.includes('split')) splitAtPlayhead();
       else if (c.includes('del left') || c.includes('trim left')) rippleDelete('left');
@@ -2252,6 +2378,69 @@
       else if (c.includes('undo')) doUndo();
       else if (c.includes('redo')) doRedo();
       else if (c.includes('reset')) resetSelected();
+      else if (c.includes('speed')) {
+        const sp = clamp(numMatch(/speed\s+(\d+(?:\.\d+)?)/) || 1, 0.25, 4);
+        if (sel) { sel.speed = sp; toast(`Speed ${sp}×`); }
+      } else if (c.includes('fps')) {
+        const f = clamp(Math.round(numMatch(/fps\s+(\d+)/) || 30), 15, 60);
+        state.fps = f; toast(`FPS set to ${f}`);
+      } else if (c.includes('volume') || c.includes('vol ')) {
+        const v = clamp(numMatch(/(?:volume|vol)\s+(\d+)/) ?? 100, 0, 500);
+        if (sel) { sel.props.volume = v; toast(`Volume ${v}%`); }
+      } else if (c.includes('scale')) {
+        const v = clamp(numMatch(/scale\s+(\d+)/) ?? 100, 10, 400);
+        if (sel) { sel.props.scale = v; toast(`Scale ${v}%`); }
+      } else if (c.includes('rotate')) {
+        const v = clamp(numMatch(/rotate\s+(-?\d+)/) ?? 0, -180, 180);
+        if (sel) { sel.props.rotation = v; toast(`Rotate ${v}°`); }
+      } else if (c.includes('opacity')) {
+        const v = clamp(numMatch(/opacity\s+(\d+)/) ?? 100, 0, 100);
+        if (sel) { sel.props.opacity = v; toast(`Opacity ${v}%`); }
+      } else if (c.includes('blur')) {
+        const v = clamp(numMatch(/blur\s+(\d+)/) ?? 0, 0, 40);
+        if (sel) { sel.props.blur = v; toast(`Blur ${v}px`); }
+      } else if (c.includes('fade in')) {
+        const v = clamp(numMatch(/fade\s*in\s+(\d+(?:\.\d+)?)/) ?? 0.5, 0, 10);
+        if (sel) { sel.props.fadeIn = v; toast(`Fade in ${v}s`); }
+      } else if (c.includes('fade out')) {
+        const v = clamp(numMatch(/fade\s*out\s+(\d+(?:\.\d+)?)/) ?? 0.5, 0, 10);
+        if (sel) { sel.props.fadeOut = v; toast(`Fade out ${v}s`); }
+      } else if (c.includes('crop')) {
+        const nums = (c.match(/\d+/g) || []).map(Number);
+        if (sel && nums.length) {
+          sel.props.cropTop = clamp(nums[0] ?? 0, 0, 100);
+          sel.props.cropRight = clamp(nums[1] ?? nums[0] ?? 0, 0, 100);
+          sel.props.cropBottom = clamp(nums[2] ?? nums[0] ?? 0, 0, 100);
+          sel.props.cropLeft = clamp(nums[3] ?? nums[1] ?? nums[0] ?? 0, 0, 100);
+          toast('Crop applied');
+        }
+      } else if (c.includes('lut')) {
+        const found = LUTS.find(l => c.includes(l.id) || c.includes(l.label.toLowerCase()));
+        if (sel && found) { sel.props.lut = found.id; toast(`LUT: ${found.label}`); }
+      } else if (c.includes('bg #') || c.match(/#[0-9a-f]{6}/i)) {
+        const hm = c.match(/#[0-9a-f]{6}/i);
+        if (hm) { state.bgColor = hm[0]; renderStage(); toast(`BG ${hm[0]}`); }
+      } else if (c.includes('chroma blue')) {
+        if (sel) inspectAndChromaKey(sel, 'blue', sel.props.chromaTolerance || 40);
+      } else if (c.includes('chroma green') || c.includes('green screen')) {
+        if (sel) inspectAndChromaKey(sel, 'green', sel.props.chromaTolerance || 40);
+      } else if (c.includes('remove bg') && !c.includes('bgm')) {
+        if (sel && sel.type === 'photo') toast('Opening Photo AI BG Removal...');
+        else toast('AI BG Removal is photo-only; use Chroma Key for video');
+      } else if (c.includes('remove bgm') || c.includes('keep bgm') || c.includes('mute bgm')) {
+        if (sel) { sel.props.audioMode = c.includes('keep') ? 'keep_bgm' : c.includes('mute') ? 'mute_noise' : 'remove_bgm'; toast(`Audio mode: ${sel.props.audioMode}`); }
+      } else if (c.includes('add sfx')) {
+        const sfx = (typeof VIRAL_SFX !== 'undefined' && VIRAL_SFX.find(s => c.includes(s.label.toLowerCase().split(' ')[0]))) || (typeof VIRAL_SFX !== 'undefined' ? VIRAL_SFX[0] : null);
+        if (sfx) {
+          addClip({ id: uid('sfx'), layerIdx: findFreeLayer('audio', state.playhead, sfx.dur || 1.2), group: 'audio', type: 'audio', label: `SFX: ${sfx.label}`, start: state.playhead, dur: sfx.dur || 1.2, sourceDur: sfx.dur || 1.2, trimStart: 0, speed: 1, linkedGroup: null, props: defaultProps({ volume: 100 }), keyframes: {} });
+          toast(`Added SFX: ${sfx.label}`);
+        }
+      } else if (c.includes('snap on')) { state.snapEnabled = true; toast('Snap ON'); }
+      else if (c.includes('snap off')) { state.snapEnabled = false; toast('Snap OFF'); }
+      else if (c.includes('unlink')) { if (sel) { sel.linkedGroup = null; toast('Unlinked clip'); } }
+      else if (c.includes('link')) { linkMode = true; renderTimeline(); toast('Link mode ON — tap clips to link'); }
+      else if (c.includes('mark')) { if (sel) { sel.markerNote = line.replace(/mark/i, '').trim() || 'Marker'; toast(`Marked: ${sel.markerNote}`); } }
+      else if (c.includes('generate captions')) { $('impCaption').click(); toast('Opened Auto-Captions'); }
       else if (c.includes('title')) addClip({ id: uid('txt'), layerIdx: findFreeLayer('visual', state.playhead, 3), group: 'visual', type: 'title', label: line.replace(/add\s*title|title/i,'').trim() || 'Title', start: state.playhead, dur: 3, sourceDur: 3, trimStart: 0, speed: 1, linkedGroup: null, props: defaultProps({ text: line.replace(/add\s*title|title/i,'').trim() || 'Title', fontSize: 26 }), keyframes: {} });
       else if (c.includes('caption')) addClip({ id: uid('cap'), layerIdx: findFreeLayer('visual', state.playhead, 3), group: 'visual', type: 'caption', label: line.replace(/add\s*caption|caption/i,'').trim() || 'Caption', start: state.playhead, dur: 3, sourceDur: 3, trimStart: 0, speed: 1, linkedGroup: null, props: defaultProps({ text: line.replace(/add\s*caption|caption/i,'').trim() || 'Caption', fontSize: 18, captionBox: true }), keyframes: {} });
       else if (c.includes('circle') || c.includes('box') || c.includes('rounded') || c.includes('pill') || c.includes('line') || c.includes('arrow')) {
@@ -2295,6 +2484,43 @@
     return caps.map((c, i) => `${i+1}\n${fmt(c.start)} --> ${fmt(c.start+c.dur)}\n${c.props.text||c.label}\n`).join('\n');
   }
 
+  async function preloadMediaMap(clips) {
+    const map = new Map();
+    const tasks = clips.filter(c => c.mediaUrl && (c.type === 'photo' || c.type === 'video')).map(c => new Promise(res => {
+      if (c.type === 'photo') {
+        const img = new Image(); img.crossOrigin = 'anonymous';
+        img.onload = () => { map.set(c.id, img); res(); };
+        img.onerror = () => res();
+        img.src = c.mediaUrl;
+      } else {
+        const vid = document.createElement('video'); vid.crossOrigin = 'anonymous'; vid.muted = true; vid.playsInline = true; vid.preload = 'auto';
+        vid.onloadeddata = () => { map.set(c.id, vid); res(); };
+        vid.onerror = () => res();
+        vid.src = c.mediaUrl;
+      }
+    }));
+    await Promise.all(tasks);
+    return map;
+  }
+
+  function connectAudioEQ(audioCtx, srcNode, props, destNode, startAt, dur) {
+    const bass = audioCtx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 180; bass.gain.value = (props.bass || 0) * 0.25;
+    const mid = audioCtx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 2600; mid.Q.value = 1.1; mid.gain.value = (props.clarity || 0) * 0.25;
+    const treb = audioCtx.createBiquadFilter(); treb.type = 'highshelf'; treb.frequency.value = 6500; treb.gain.value = (props.treble || 0) * 0.25;
+    const gain = audioCtx.createGain();
+    const vol = clamp((props.volume ?? 100) / 100, 0, 5);
+    const now = audioCtx.currentTime;
+    const fIn = clamp(props.fadeIn || 0, 0, dur * 0.5);
+    const fOut = clamp(props.fadeOut || 0, 0, dur * 0.5);
+    gain.gain.setValueAtTime(fIn > 0 ? 0.001 : vol, now + startAt);
+    if (fIn > 0) gain.gain.linearRampToValueAtTime(vol, now + startAt + fIn);
+    if (fOut > 0) {
+      gain.gain.setValueAtTime(vol, now + startAt + Math.max(fIn, dur - fOut));
+      gain.gain.linearRampToValueAtTime(0.001, now + startAt + dur);
+    }
+    srcNode.connect(bass); bass.connect(mid); mid.connect(treb); treb.connect(gain); gain.connect(destNode);
+  }
+
   async function runExport() {
     if (activeExportFmt === 'srt') {
       const a = document.createElement('a');
@@ -2309,7 +2535,7 @@
     else if (state.aspect === '4:5') h = Math.round(w * 1.25);
 
     const off = document.createElement('canvas'); off.width = w; off.height = h;
-    const ctx = off.getContext('2d');
+    const ctx = off.getContext('2d', { willReadFrequently: true });
     const cands = activeExportFmt === 'mp4-h265'
       ? ['video/mp4;codecs=hvc1', 'video/mp4;codecs=hev1', 'video/webm;codecs=vp9', 'video/webm']
       : activeExportFmt === 'webm-av1'
@@ -2318,14 +2544,47 @@
     const mime = cands.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
     if (!mime) return toast('Export unsupported in this browser');
 
+    $('expProgWrap').classList.remove('hidden');
+    $('expStatus').textContent = 'Preparing media & audio...';
+
+    const mediaMap = await preloadMediaMap(state.clips);
     const totalDur = Math.max(1, getContentEnd() || 3);
     const exportFps = activeExportRes === 'fast' ? 24 : Math.min(state.fps, 30);
     const totalFrames = Math.round(totalDur * exportFps);
     const stream = off.captureStream(exportFps);
+
+    // Mix real audio tracks via Web Audio API with Volume (0-500%), Fade In/Out, and EQ
+    let expAudioCtx = null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const audioClips = state.clips.filter(c => c.group === 'audio' && c.mediaUrl && !getLayerMeta(`a-${c.layerIdx}`).hidden);
+      if (AC && audioClips.length) {
+        expAudioCtx = new AC();
+        const dest = expAudioCtx.createMediaStreamDestination();
+        for (const ac of audioClips) {
+          try {
+            const resp = await fetch(ac.mediaUrl);
+            const arr = await resp.arrayBuffer();
+            const buf = await expAudioCtx.decodeAudioData(arr);
+            const src = expAudioCtx.createBufferSource();
+            src.buffer = buf;
+            src.playbackRate.value = ac.speed || 1;
+            connectAudioEQ(expAudioCtx, src, ac.props, dest, Math.max(0, ac.start), ac.dur);
+            src.start(expAudioCtx.currentTime + Math.max(0, ac.start), ac.trimStart || 0, ac.dur);
+          } catch {}
+        }
+        dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+      }
+    } catch {}
+
     const chunks = [];
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: activeExportRes === 'fast' ? 2_800_000 : activeExportRes === '1080p' ? 8_000_000 : 4_500_000 });
+    const rec = new MediaRecorder(stream, {
+      mimeType: mime,
+      videoBitsPerSecond: activeExportRes === 'fast' ? 2_800_000 : activeExportRes === '1080p' ? 8_000_000 : 4_500_000
+    });
     rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
     rec.onstop = () => {
+      try { expAudioCtx?.close(); } catch {}
       const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(chunks, { type: mime }));
@@ -2335,27 +2594,109 @@
       setTimeout(() => { $('expProgWrap').classList.add('hidden'); $('exportModal').classList.add('hidden'); }, 900);
     };
 
-    $('expProgWrap').classList.remove('hidden');
     $('expStatus').textContent = 'Rendering frames...';
     rec.start();
+    const tmpC = document.createElement('canvas');
+    const tmpCtx = tmpC.getContext('2d', { willReadFrequently: true });
+
     for (let i = 0; i <= totalFrames; i++) {
       const t = (i / totalFrames) * totalDur;
-      ctx.fillStyle = state.bgColor.includes('gradient') ? '#000' : state.bgColor;
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.filter = 'none';
+      if (state.bgColor.includes('gradient')) {
+        const g = ctx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#111'); g.addColorStop(1, '#333'); ctx.fillStyle = g;
+      } else ctx.fillStyle = state.bgColor;
       ctx.fillRect(0, 0, w, h);
-      const vis = state.clips.filter(c => c.group === 'visual' && !getLayerMeta(`v-${c.layerIdx}`).hidden && t >= c.start && t <= c.start + c.dur).sort((a,b) => a.layerIdx - b.layerIdx);
+      ctx.restore();
+
+      const vis = state.clips.filter(c => c.group === 'visual' && !getLayerMeta(`v-${c.layerIdx}`).hidden && t >= c.start && t <= c.start + c.dur).sort((a, b) => a.layerIdx - b.layerIdx);
       for (const c of vis) {
-        const sc = evalProp(c, 'scale', t) / 100, op = evalProp(c, 'opacity', t) / 100, rot = evalProp(c, 'rotation', t) * Math.PI / 180;
-        const cx = w/2 + (evalProp(c, 'x', t)/100)*w, cy = h/2 + (evalProp(c, 'y', t)/100)*h;
-        ctx.save(); ctx.globalAlpha = clamp(op, 0, 1); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc, sc);
-        if (c.type === 'shape') {
-          ctx.fillStyle = c.props.color || '#fff';
-          if (c.shapeKind === 'circle') { ctx.beginPath(); ctx.arc(0, 0, w*0.16, 0, Math.PI*2); ctx.fill(); }
-          else { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w*0.2, -w*0.14, w*0.4, w*0.28, (c.props.cornerRadius||20)*(w/360)); else ctx.rect(-w*0.2, -w*0.14, w*0.4, w*0.28); ctx.fill(); }
+        const p = c.props;
+        let sc = evalProp(c, 'scale', t) / 100;
+        let op = (evalProp(c, 'opacity', t) / 100) * (evalProp(c, 'blendIntensity', t) / 100);
+        const rot = evalProp(c, 'rotation', t) * Math.PI / 180;
+        let cx = w / 2 + (evalProp(c, 'x', t) / 100) * w;
+        const cy = h / 2 + (evalProp(c, 'y', t) / 100) * h;
+        const bl = evalProp(c, 'blur', t);
+        const lut = LUTS.find(l => l.id === p.lut);
+        let extraFilter = '';
+        const tr = p.transitionIn || 'none';
+        const elIn = t - c.start;
+        if (tr !== 'none' && elIn >= 0 && elIn < 0.5) {
+          const k = clamp(elIn / 0.5, 0, 1);
+          if (tr === 'fade') op *= k;
+          else if (tr === 'flash') extraFilter = `brightness(${1 + (1 - k) * 2.2})`;
+          else if (tr === 'zoom') sc *= (0.65 + 0.35 * k);
+          else if (tr === 'slide') cx += (1 - k) * w * 0.45;
+          else if (tr === 'blur') extraFilter = `blur(${Math.round((1 - k) * 14)}px)`;
+        }
+        const fStr = [
+          lut && lut.filter !== 'none' ? lut.filter : '',
+          p.exposure ? `brightness(${1 + p.exposure / 100})` : '',
+          p.contrast ? `contrast(${1 + p.contrast / 100})` : '',
+          p.saturation ? `saturate(${1 + p.saturation / 100})` : '',
+          bl > 0 ? `blur(${bl}px)` : '',
+          extraFilter
+        ].filter(Boolean).join(' ') || 'none';
+
+        ctx.save();
+        ctx.globalAlpha = clamp(op, 0, 1);
+        ctx.globalCompositeOperation = p.blendMode && p.blendMode !== 'normal' ? p.blendMode : 'source-over';
+        ctx.filter = fStr;
+        ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(sc, sc);
+
+        // Crop (T/R/B/L 0-100%) + Corner Radius clip
+        const cT = evalProp(c, 'cropTop', t) / 100, cR = evalProp(c, 'cropRight', t) / 100;
+        const cB = evalProp(c, 'cropBottom', t) / 100, cL = evalProp(c, 'cropLeft', t) / 100;
+        const rad = evalProp(c, 'cornerRadius', t) * (w / 360);
+        const rx = -w / 2 + w * cL, ry = -h / 2 + h * cT;
+        const rw = Math.max(1, w * (1 - cL - cR)), rh = Math.max(1, h * (1 - cT - cB));
+        if (cT > 0 || cR > 0 || cB > 0 || cL > 0 || rad > 0) {
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, rad); else ctx.rect(rx, ry, rw, rh);
+          ctx.clip();
+        }
+
+        if ((c.type === 'photo' || c.type === 'video') && mediaMap.has(c.id)) {
+          const el = mediaMap.get(c.id);
+          if (c.type === 'video') {
+            const targetT = clamp((t - c.start) * (c.speed || 1) + (c.trimStart || 0), 0, Math.max(0.05, el.duration || 10));
+            if (Math.abs((el.currentTime || 0) - targetT) > 0.04) {
+              await new Promise(res => { el.onseeked = () => res(); el.currentTime = targetT; setTimeout(res, 60); });
+            }
+          }
+          const mw = c.type === 'video' ? (el.videoWidth || w) : (el.naturalWidth || w);
+          const mh = c.type === 'video' ? (el.videoHeight || h) : (el.naturalHeight || h);
+          const fit = Math.min(w / mw, h / mh);
+          const dw = mw * fit, dh = mh * fit;
+          if (c.type === 'video' && p.chromaEnabled) {
+            tmpC.width = Math.round(dw); tmpC.height = Math.round(dh);
+            tmpCtx.drawImage(el, 0, 0, tmpC.width, tmpC.height);
+            applyChromaPixels(tmpCtx, tmpC.width, tmpC.height, p.chromaColor || 'green', p.chromaTolerance || 40);
+            ctx.drawImage(tmpC, -dw / 2, -dh / 2, dw, dh);
+          } else {
+            ctx.drawImage(el, -dw / 2, -dh / 2, dw, dh);
+          }
+        } else if (c.type === 'shape') {
+          ctx.fillStyle = p.color || '#fff';
+          const sk = c.shapeKind || 'rounded';
+          if (sk === 'circle') { ctx.beginPath(); ctx.arc(0, 0, w * 0.16, 0, Math.PI * 2); ctx.fill(); }
+          else if (sk === 'pill') { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w*0.22, -w*0.07, w*0.44, w*0.14, w*0.07); else ctx.rect(-w*0.22, -w*0.07, w*0.44, w*0.14); ctx.fill(); }
+          else if (sk === 'line') { ctx.fillRect(-w*0.22, -4, w*0.44, 8); }
+          else if (sk === 'box') { ctx.fillRect(-w*0.18, -w*0.12, w*0.36, w*0.24); }
+          else { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w * 0.2, -w * 0.14, w * 0.4, w * 0.28, rad || 20 * (w / 360)); else ctx.rect(-w * 0.2, -w * 0.14, w * 0.4, w * 0.28); ctx.fill(); }
         } else if (c.type === 'title' || c.type === 'caption') {
-          const fs = Math.round((c.props.fontSize || 22) * (w / 340));
+          const fs = Math.round((p.fontSize || 22) * (w / 340));
           ctx.font = `800 ${fs}px Inter,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = c.props.color || '#fff';
-          ctx.fillText(c.props.text || c.label, 0, c.type === 'caption' ? h * 0.34 : 0);
+          const txt = p.text || c.label;
+          if (p.captionBox) {
+            const tw = ctx.measureText(txt).width + 26;
+            ctx.fillStyle = 'rgba(0,0,0,0.72)';
+            ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-tw / 2, (c.type === 'caption' ? h * 0.34 : 0) - fs * 0.72, tw, fs * 1.44, 10); else ctx.rect(-tw / 2, -fs * 0.72, tw, fs * 1.44); ctx.fill();
+          }
+          ctx.fillStyle = p.color && !p.color.includes('gradient') ? p.color : '#fff';
+          ctx.fillText(txt, 0, c.type === 'caption' ? h * 0.34 : 0);
         }
         ctx.restore();
       }
@@ -2367,14 +2708,44 @@
   }
 
   // =========================================================
-  // PLAYBACK
+  // PLAYBACK (WITH LIVE WEB AUDIO EQ 0-500% + FADE)
   // =========================================================
+  let liveAudioCtx = null;
+  let liveAudioNodes = [];
+  function stopLiveAudio() {
+    liveAudioNodes.forEach(n => { try { n.stop?.(); n.disconnect?.(); } catch {} });
+    liveAudioNodes = [];
+  }
+  async function startLiveAudio() {
+    stopLiveAudio();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!liveAudioCtx) liveAudioCtx = new AC();
+    if (liveAudioCtx.state === 'suspended') { try { await liveAudioCtx.resume(); } catch {} }
+    const activeAudio = state.clips.filter(c => c.group === 'audio' && c.mediaUrl && !getLayerMeta(`a-${c.layerIdx}`).hidden && (c.start + c.dur) > state.playhead);
+    for (const ac of activeAudio) {
+      try {
+        const resp = await fetch(ac.mediaUrl);
+        const buf = await liveAudioCtx.decodeAudioData(await resp.arrayBuffer());
+        const src = liveAudioCtx.createBufferSource();
+        src.buffer = buf; src.playbackRate.value = ac.speed || 1;
+        const delay = Math.max(0, ac.start - state.playhead);
+        const offset = Math.max(0, state.playhead - ac.start) + (ac.trimStart || 0);
+        const remDur = Math.max(0.05, (ac.start + ac.dur) - Math.max(state.playhead, ac.start));
+        connectAudioEQ(liveAudioCtx, src, ac.props, liveAudioCtx.destination, delay, remDur);
+        src.start(liveAudioCtx.currentTime + delay, offset, remDur);
+        liveAudioNodes.push(src);
+      } catch {}
+    }
+  }
+
   function togglePlay(force) {
     isPlaying = typeof force === 'boolean' ? force : !isPlaying;
     $('playIcon').setAttribute('data-lucide', isPlaying ? 'pause' : 'play');
     $('inspPlayIcon').setAttribute('data-lucide', isPlaying ? 'pause' : 'play');
     lucide.createIcons();
     if (isPlaying) {
+      startLiveAudio();
       lastTick = performance.now();
       const loop = (now) => {
         if (!isPlaying) return;
@@ -2382,12 +2753,15 @@
         const sel = getClipById(selectedClipId);
         state.playhead += dt * (sel ? (sel.speed || 1) : 1);
         const end = Math.max(3, getContentEnd());
-        if (state.playhead >= end) state.playhead = 0;
+        if (state.playhead >= end) { state.playhead = 0; startLiveAudio(); }
         renderPlayhead(); renderStage();
         playRAF = requestAnimationFrame(loop);
       };
       playRAF = requestAnimationFrame(loop);
-    } else cancelAnimationFrame(playRAF);
+    } else {
+      cancelAnimationFrame(playRAF);
+      stopLiveAudio();
+    }
   }
 
   function renderAll() {
@@ -2719,4 +3093,3 @@
 </script>
 </body>
 </html>
-```
