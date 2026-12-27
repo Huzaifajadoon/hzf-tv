@@ -245,27 +245,27 @@
 
   <!-- ==================== 1. PROJECTS HUB LAUNCH SCREEN ==================== -->
   <section id="projectsHub" class="fixed inset-0 z-50 flex flex-col bg-black fade-in">
-    <header class="lg-bar flex items-center justify-between px-4 py-3 shrink-0">
-      <div class="flex items-center gap-2.5">
-        <div class="lg-btn w-9 h-9 rounded-full flex items-center justify-center font-black text-xs tracking-tight">JA</div>
-        <div>
-          <div class="text-sm font-bold tracking-tight leading-tight">Jadoon Agency</div>
-          <div class="text-[10px] text-white/50 leading-tight">Liquid Glass Studio · 100% Free</div>
+    <header class="lg-bar flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="lg-btn w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-black text-[11px] tracking-tight">JA</div>
+        <div class="min-w-0">
+          <div class="text-sm font-bold tracking-tight leading-tight whitespace-nowrap">Jadoon Agency</div>
+          <div class="text-[10px] text-white/50 leading-tight whitespace-nowrap">Liquid Glass Studio · 100% Free</div>
         </div>
       </div>
-      <div class="flex items-center gap-2">
-        <button id="hubAiBtn" class="lg-btn rounded-full px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Jadoon AI</span>
+      <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+        <button id="hubAiBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap">
+          <i data-lucide="sparkles" class="w-3 h-3"></i><span>Jadoon AI</span>
         </button>
-        <button id="backupProjBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1" title="Export full project backup JSON">
-          <i data-lucide="download" class="w-3 h-3"></i>Backup
+        <button id="backupProjBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap" title="Export full project backup JSON">
+          <i data-lucide="download" class="w-3 h-3"></i><span>Backup</span>
         </button>
-        <button id="restoreProjBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1" title="Import project backup JSON">
-          <i data-lucide="upload" class="w-3 h-3"></i>Load
+        <button id="restoreProjBtn" class="lg-btn rounded-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap" title="Import project backup JSON">
+          <i data-lucide="upload" class="w-3 h-3"></i><span>Load</span>
         </button>
         <input id="restoreProjInput" type="file" accept=".json,application/json" class="hidden"/>
-        <button id="newProjectBtn" class="lg-btn-solid rounded-full px-3.5 py-1.5 text-xs font-bold flex items-center gap-1">
-          <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>New</span>
+        <button id="newProjectBtn" class="lg-btn-solid rounded-full px-3 py-1.5 text-[11px] font-bold flex items-center gap-1 whitespace-nowrap">
+          <i data-lucide="plus" class="w-3 h-3"></i><span>New</span>
         </button>
       </div>
     </header>
@@ -435,7 +435,7 @@
           <div id="tlGrid" class="flex flex-col min-w-full relative">
             <!-- Ruler Row -->
             <div class="flex sticky top-0 z-30 bg-[#0b0b0d]/92 backdrop-blur-md border-b border-white/15 h-7 shrink-0">
-              <div class="w-24 sm:w-28 shrink-0 sticky left-0 z-40 bg-[#0b0b0d] border-r border-white/15 flex items-center justify-between px-2 text-[9px] font-bold uppercase tracking-wider text-white/50">
+              <div class="w-[108px] sm:w-28 shrink-0 sticky left-0 z-40 bg-[#0b0b0d] border-r border-white/15 flex items-center justify-between px-1.5 text-[9px] font-bold uppercase tracking-wider text-white/50">
                 <span>Layers</span>
                 <button id="snapInfoBtn" class="text-white/60 hover:text-white" title="Snap Strength"><i data-lucide="sliders-horizontal" class="w-3 h-3"></i></button>
               </div>
@@ -726,6 +726,28 @@
     </div>
   </div>
 
+  <!-- Marker Modal (Non-blocking Liquid Glass replacement for prompt) -->
+  <div id="markerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+    <div class="lg-sheet w-full max-w-xs rounded-3xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold">Clip Marker</h3>
+        <button data-close="markerModal" class="lg-btn w-7 h-7 rounded-full flex items-center justify-center"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      </div>
+      <input id="markerNoteInput" type="text" placeholder="Add marker note..." class="lg-input w-full rounded-2xl px-3 py-2 text-xs text-white placeholder-white/40 outline-none" />
+      <div class="flex items-center gap-2">
+        <button data-mk-col="#ffffff" class="w-6 h-6 rounded-full border border-white/40 bg-white" title="White"></button>
+        <button data-mk-col="#8e8e93" class="w-6 h-6 rounded-full border border-white/30 bg-[#8e8e93]" title="Grey"></button>
+        <button data-mk-col="#1c1c1e" class="w-6 h-6 rounded-full border border-white/30 bg-[#1c1c1e]" title="Black"></button>
+        <button data-mk-col="#ff453a" class="w-6 h-6 rounded-full border border-white/30 bg-[#ff453a]" title="Red"></button>
+        <button data-mk-col="#30d158" class="w-6 h-6 rounded-full border border-white/30 bg-[#30d158]" title="Green"></button>
+      </div>
+      <div class="flex items-center gap-2 pt-1">
+        <button id="markerSaveBtn" class="lg-btn-solid flex-1 rounded-2xl py-2 text-xs font-bold">Save Marker</button>
+        <button id="markerClearBtn" class="lg-btn rounded-2xl px-3 py-2 text-xs font-semibold">Clear</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Context Menu (Long Press on Timeline Clip) -->
   <div id="ctxMenu" class="hidden fixed z-[65] lg-sheet rounded-2xl p-1.5 w-40 space-y-0.5 text-xs">
     <button data-ctx="edit" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/15 flex items-center gap-2"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button>
@@ -923,17 +945,17 @@
         start: 0, dur: 3, sourceDur: 3, trimStart: 0, speed: 1, linkedGroup: null, markerColor: '', markerNote: '',
         props: defaultProps({ color: '#1c1c1e', cornerRadius: 28, scale: 100 }),
         keyframes: {
-          scale: [{ t: 0, v: 40, ease: 'spring' }, { t: 0.7, v: 112, ease: 'ease-out' }, { t: 1.2, v: 100, ease: 'ease-in-out' }],
-          opacity: [{ t: 0, v: 0, ease: 'ease-out' }, { t: 0.5, v: 100, ease: 'linear' }, { t: 2.5, v: 100, ease: 'ease-in' }, { t: 3, v: 0, ease: 'ease-in' }]
+          scale: [{ t: 0, v: 88, ease: 'spring' }, { t: 0.7, v: 106, ease: 'ease-out' }, { t: 1.2, v: 100, ease: 'ease-in-out' }],
+          opacity: [{ t: 0, v: 100, ease: 'linear' }, { t: 2.5, v: 100, ease: 'ease-in' }, { t: 3, v: 0, ease: 'ease-in' }]
         }
       },
       {
         id: uid('clip'), layerIdx: 1, group: 'visual', type: 'title', label: 'Jadoon Agency',
-        start: 0.25, dur: 2.75, sourceDur: 2.75, trimStart: 0, speed: 1, linkedGroup: null, markerColor: '', markerNote: '',
+        start: 0, dur: 3, sourceDur: 3, trimStart: 0, speed: 1, linkedGroup: null, markerColor: '', markerNote: '',
         props: defaultProps({ text: 'JADOON AGENCY', fontSize: 26, color: '#ffffff' }),
         keyframes: {
-          y: [{ t: 0.25, v: 14, ease: 'spring' }, { t: 1.0, v: 0, ease: 'ease-out' }],
-          opacity: [{ t: 0.25, v: 0, ease: 'ease-out' }, { t: 0.85, v: 100, ease: 'linear' }, { t: 2.5, v: 100, ease: 'linear' }, { t: 3, v: 0, ease: 'ease-in' }]
+          y: [{ t: 0, v: 6, ease: 'spring' }, { t: 0.8, v: 0, ease: 'ease-out' }],
+          opacity: [{ t: 0, v: 100, ease: 'linear' }, { t: 2.5, v: 100, ease: 'linear' }, { t: 3, v: 0, ease: 'ease-in' }]
         }
       }
     ];
@@ -1666,7 +1688,7 @@
 
       // Sticky Left Layer Header (strictly locked to the row!)
       const hdr = document.createElement('div');
-      hdr.className = `w-24 sm:w-28 shrink-0 sticky left-0 z-20 bg-[#0b0b0d]/95 border-r border-white/15 flex flex-col justify-center px-2 gap-1 ${meta.hidden ? 'opacity-40' : ''}`;
+      hdr.className = `w-[108px] sm:w-28 shrink-0 sticky left-0 z-20 bg-[#0b0b0d]/95 border-r border-white/15 flex flex-col justify-center px-1.5 gap-1 ${meta.hidden ? 'opacity-40' : ''}`;
       hdr.innerHTML = `
         <div class="flex items-center justify-between text-[10px] font-bold truncate">
           <span class="truncate">${layer.name}</span>
@@ -2961,10 +2983,44 @@
     $('toolSnap').addEventListener('click', () => { state.snapEnabled = !state.snapEnabled; $('toolSnap').className = state.snapEnabled ? 'lg-btn-solid rounded-full px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0' : 'lg-btn rounded-full px-2 py-1 text-[11px] font-medium flex items-center gap-1 shrink-0'; haptic(6); toast(`Snap ${state.snapEnabled?'ON':'OFF'}`); });
     $('snapInfoBtn').addEventListener('click', () => $('snapModal').classList.remove('hidden'));
     $('snapIntensitySlider').addEventListener('input', e => { state.snapStrength = Number(e.target.value); $('snapValText').textContent = `${state.snapStrength.toFixed(2)}s`; });
+    let activeMarkerColor = '#ffffff';
+    document.querySelectorAll('[data-mk-col]').forEach(btn => btn.addEventListener('click', () => {
+      activeMarkerColor = btn.dataset.mkCol;
+      document.querySelectorAll('[data-mk-col]').forEach(b => b.classList.toggle('ring-2', b === btn));
+      document.querySelectorAll('[data-mk-col]').forEach(b => b.classList.toggle('ring-white', b === btn));
+      haptic(5);
+    }));
     $('toolMark').addEventListener('click', () => {
       const c = getClipById(selectedClipId); if (!c) return toast('Select a clip first');
-      const note = prompt('Marker note:', c.markerNote || '');
-      if (note !== null) { pushUndo(); c.markerNote = note; c.markerColor = '#ffffff'; renderAll(); }
+      $('markerNoteInput').value = c.markerNote || '';
+      activeMarkerColor = c.markerColor || '#ffffff';
+      document.querySelectorAll('[data-mk-col]').forEach(b => {
+        const match = b.dataset.mkCol === activeMarkerColor;
+        b.classList.toggle('ring-2', match);
+        b.classList.toggle('ring-white', match);
+      });
+      $('markerModal').classList.remove('hidden');
+      setTimeout(() => $('markerNoteInput').focus(), 40);
+    });
+    $('markerSaveBtn').addEventListener('click', () => {
+      const c = getClipById(selectedClipId); if (!c) return;
+      pushUndo();
+      c.markerNote = $('markerNoteInput').value.trim();
+      c.markerColor = activeMarkerColor;
+      $('markerModal').classList.add('hidden');
+      haptic(10);
+      toast(c.markerNote ? `Marker saved: ${c.markerNote}` : 'Marker added');
+      renderAll();
+    });
+    $('markerClearBtn').addEventListener('click', () => {
+      const c = getClipById(selectedClipId); if (!c) return;
+      pushUndo();
+      c.markerNote = '';
+      c.markerColor = '';
+      $('markerModal').classList.add('hidden');
+      haptic(8);
+      toast('Marker cleared');
+      renderAll();
     });
     $('toolSpeed').addEventListener('click', () => $('speedBar').classList.toggle('hidden'));
     $('speedCloseBtn').addEventListener('click', () => $('speedBar').classList.add('hidden'));
