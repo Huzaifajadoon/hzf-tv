@@ -1,0 +1,15 @@
+{
+  "name": "Jadoon Agency Studio",
+  "short_name": "Jadoon Studio",
+  "description": "Free Open-Source & Paid AI Agentic + Manual Video Editor with Precision Gear Sliders",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07030d",
+  "theme_color": "#07030d",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
