@@ -1732,6 +1732,313 @@ setTimeout(()=>{
   showView(S.user?'hub':'auth');
 },1150);
 })();
+  /* ================= JADOON V1.2 UPGRADE PACK (FREE + PAID AI) ================= */
+/* CONFIG — the only 2 lines you may ever edit */
+const GOOGLE_CLIENT_ID = '';            // ← paste Google Client ID here (guide from before)
+const AI_PROXY_BASE = '';               // ← only for native apps: your live site URL, e.g. 'https://hzf-tv.xxxx.workers.dev'
+
+/* ---------- 1) PERSISTENT MEDIA (IndexedDB) ---------- */
+const MediaDB = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('ja_v1_media', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  return {
+    async put(id, blob) { try { const db = await open(); return new Promise(res => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(blob, id); tx.oncomplete = res; tx.onerror = res; }); } catch {} },
+    async get(id) { try { const db = await open(); return new Promise(res => { const rq = db.transaction('files').objectStore('files').get(id); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); }); } catch { return null; } }
+  };
+})();
+
+$('#mediaInput').onchange = e => {
+  [...e.target.files].forEach(f => {
+    const url = URL.createObjectURL(f), id = uid();
+    MediaDB.put(id, f);
+    if (f.type.startsWith('image/')) { const im = new Image(); im.onload = renderFrame; im.src = url; S.mediaMap[id] = im; S.clips.push(mkClip({ id, track: 'L2', kind: 'image', name: f.name.slice(0, 16), start: S.t, dur: 4 })); S.selId = id; }
+    else if (f.type.startsWith('video/')) { const vd = document.createElement('video'); vd.src = url; vd.muted = true; vd.playsInline = true; vd.onloadeddata = renderFrame; S.mediaMap[id] = vd; S.clips.push(mkClip({ id, track: 'L1', kind: 'video', name: f.name.slice(0,16), start: S.t, dur: 5 })); S.selId = id; }
+    else { const au = new Audio(); au.src = url; S.mediaMap[id] = au; S.clips.push(mkClip({ id, track: 'A1', kind: 'audio', name: f.name.slice(0,16), start: S.t, dur: 5 })); S.selId = id; }
+  });
+  renderAll(); toast('Imported + saved to device ✓');
+};
+
+async function restoreMedia() {
+  let n = 0;
+  for (const c of S.clips) {
+    if (S.mediaMap[c.id]) continue;
+    const blob = await MediaDB.get(c.id);
+    if (!blob) continue;
+    const url = URL.createObjectURL(blob);
+    if (c.kind === 'image') { const im = new Image(); im.onload = renderFrame; im.src = url; S.mediaMap[c.id] = im; }
+    else if (c.kind === 'video') { const vd = document.createElement('video'); vd.src = url; vd.muted = true; vd.playsInline = true; vd.onloadeddata = renderFrame; S.mediaMap[c.id] = vd; }
+    else if (c.kind === 'audio') { const au = new Audio(); au.src = url; S.mediaMap[c.id] = au; }
+    n++;
+  }
+  if (n) { renderAll(); toast(`Restored ${n} media file${n > 1 ? 's' : ''} ✓`); }
+}
+const _openProject = openProject;
+openProject = function (id) { const r = _openProject(id); Promise.resolve(r).then(restoreMedia); return r; };
+
+/* ---------- 2) FULL-LENGTH VIDEO EXPORT + CANCEL ---------- */
+let _exporting = false;
+exportWebm = function () {
+  if (_exporting) return toast('Export already running');
+  try {
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || 'video/webm';
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const stream = cv.captureStream(S.fps);
+    const rec = new MediaRecorder(stream, { mimeType: mime });
+    const chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const total = Math.max(0.5, S.dur), ms = total * 1000, t0 = Date.now();
+    _exporting = true;
+    const btn = $('#expWebmBtn'); if (btn) { btn.disabled = true; btn.textContent = '● Recording...'; }
+    let cancel = $('#expCancelBtn');
+    if (!cancel) { cancel = document.createElement('button'); cancel.id = 'expCancelBtn'; cancel.className = 'pill danger'; cancel.textContent = '■ Stop & Save'; $('#expStatus').parentElement.appendChild(cancel); }
+    cancel.classList.remove('hidden');
+    let stopped = false;
+    const finish = early => { if (stopped) return; stopped = true; try { rec.stop(); } catch {} setPlay(false); if (early) toast('Stopped early — saving recorded part'); };
+    cancel.onclick = () => finish(true);
+    const fmt = s => `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(Math.floor(s % 60)).padStart(2,'0')}`;
+    const iv = setInterval(() => {
+      const el = (Date.now() - t0) / 1000;
+      $('#expBar').style.width = Math.min(100, Math.round(el / total * 100)) + '%';
+      $('#expStatus').textContent = `Recording ${fmt(el)} / ${fmt(total)} (${ext.toUpperCase()})`;
+    }, 200);
+    rec.onstop = () => {
+      clearInterval(iv); _exporting = false;
+      if (btn) { btn.disabled = false; btn.textContent = '↓ Export Video'; }
+      cancel.classList.add('hidden');
+      $('#expBar').style.width = '100%';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(chunks, { type: mime }));
+      a.download = `jadoon-export.${ext}`; a.click();
+      $('#expStatus').textContent = `Saved full ${fmt(Math.min((Date.now()-t0)/1000, total))} .${ext.toUpperCase()} ✓`;
+    };
+    S.t = 0; setPlay(true); rec.start(1000);
+    $('#expStatus').textContent = `Recording full ${fmt(total)}...`;
+    setTimeout(() => finish(false), ms + 150);
+  } catch { _exporting = false; $('#expStatus').textContent = 'Video recording unavailable on this browser.'; }
+};
+$('#expWebmBtn').onclick = exportWebm;
+
+/* ---------- 3) REAL GOOGLE SIGN-IN + DRIVE SYNC ---------- */
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+let gToken = null, gExp = 0, gClient = null, driveTimer = null, driveWarned = false;
+const proxyBase = () => AI_PROXY_BASE || ((location.hostname === 'localhost' || location.protocol === 'capacitor:' || location.protocol === 'file:') ? '' : location.origin);
+
+function loadGIS() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.onload = res; s.onerror = () => rej(new Error('GIS load failed'));
+    document.head.appendChild(s);
+  });
+}
+function getToken(interactive) {
+  return new Promise(async (res, rej) => {
+    try {
+      await loadGIS();
+      if (!gClient) gClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID, scope: DRIVE_SCOPE,
+        callback: r => { if (r.access_token) { gToken = r.access_token; gExp = Date.now() + (r.expires_in * 1000 - 60000); res(gToken); } else rej(new Error('No token')); },
+        error_callback: e => rej(e)
+      });
+      gClient.requestAccessToken({ prompt: interactive ? 'consent' : '' });
+    } catch (e) { rej(e); }
+  });
+}
+async function validToken(interactive) {
+  if (gToken && Date.now() < gExp) return gToken;
+  return getToken(interactive);
+}
+async function driveFetch(url, opts = {}) {
+  const t = await validToken(false);
+  opts.headers = { ...(opts.headers || {}), Authorization: 'Bearer ' + t };
+  return fetch(url, opts);
+}
+async function drivePull() {
+  try {
+    const q = encodeURIComponent("name='jadoon-cloud.json'");
+    const lr = await driveFetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`);
+    const lj = await lr.json();
+    const fid = lj?.files?.[0]?.id;
+    if (!fid) return;
+    ls.set('ja_v1_drive_file', fid);
+    const fr = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fid}?alt=media`);
+    const data = await fr.json();
+    const have = new Set(S.projects.map(p => p.id));
+    (data.projects || []).forEach(p => { if (!have.has(p.id)) S.projects.push(p); });
+    (data.skills || []).forEach(s => { if (!S.skills.includes(s)) S.skills.push(s); });
+    ls.set('ja_v1_projects', S.projects); ls.set('ja_v1_skills', S.skills);
+    renderHub(); toast('Drive sync pulled ✓');
+  } catch {}
+}
+async function drivePush() {
+  if (!S.user?.google || !GOOGLE_CLIENT_ID) return;
+  try {
+    const data = JSON.stringify({ v: 1, projects: S.projects, skills: S.skills, refs: S.refs });
+    let fid = ls.get('ja_v1_drive_file', null);
+    if (fid) {
+      await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${fid}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: data });
+    } else {
+      const b = 'ja' + Date.now();
+      const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: 'jadoon-cloud.json', parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${b}--`;
+      const r = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body });
+      const j = await r.json(); if (j.id) ls.set('ja_v1_drive_file', j.id);
+    }
+  } catch {
+    if (!driveWarned) { driveWarned = true; toast('Drive push paused — will retry on next save'); }
+  }
+}
+function queueDrivePush() { if (!S.user?.google || !GOOGLE_CLIENT_ID) return; clearTimeout(driveTimer); driveTimer = setTimeout(drivePush, 2500); }
+const _saveProj = saveProj;
+saveProj = function () { const r = _saveProj.apply(this, arguments); queueDrivePush(); return r; };
+
+$('#googleSignInBtn').onclick = async () => {
+  if (!GOOGLE_CLIENT_ID) {
+    S.user = { name: 'Local User', email: 'local@device' };
+    ls.set('ja_v1_user', S.user); showView('hub');
+    toast('Local mode — add Google Client ID to enable real Google login');
+    return;
+  }
+  try {
+    toast('Opening Google...');
+    await validToken(true);
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + gToken } });
+    const u = await r.json();
+    S.user = { name: u.name || u.email, email: u.email, picture: u.picture, google: true };
+    ls.set('ja_v1_user', S.user);
+    showView('hub'); toast('Signed in with Google ✓');
+    drivePull();
+  } catch { toast('Google sign-in cancelled or failed'); }
+};
+$('#hubUserBtn').onclick = () => openPicker('Account', [
+  { value: 'info', label: (S.user?.email || 'Signed in') + (S.user?.google ? ' · Drive ✓' : ' · Local') },
+  { value: 'push', label: '☁ Sync to Drive now' },
+  { value: 'out', label: 'Sign Out' }
+], '', v => {
+  if (v === 'push') { if (S.user?.google) { drivePush(); drivePull(); toast('Syncing...'); } else toast('Sign in with Google first'); }
+  if (v === 'out') {
+    try { if (gToken && window.google) google.accounts.oauth2.revoke(gToken); } catch {}
+    gToken = null; S.user = null; ls.set('ja_v1_user', null); showView('auth');
+  }
+});
+setTimeout(() => { if (S.user?.google && GOOGLE_CLIENT_ID) validToken(false).then(drivePull).catch(() => {}); }, 1800);
+
+/* ---------- 4) LATEST PROVIDERS — FREE, FREE-TIER & PAID (Dec 2026) ---------- */
+PROVIDERS.splice(0, PROVIDERS.length,
+  { id:'jadoon-free', name:'Jadoon Free AI ⚡', sub:'Open-source · NO key needed', tier:'free', mode:'workers', apiUrl:'workers-ai', keyUrl:'https://dash.cloudflare.com', model:'@cf/meta/llama-3.3-70b-instruct-fp8-fast', models:['@cf/meta/llama-3.3-70b-instruct-fp8-fast','@cf/openai/gpt-oss-120b','@cf/deepseek-ai/deepseek-r1-distill-qwen-32b','@cf/qwen/qwen3-30b-a3b-fp8','@cf/mistralai/mistral-small-3.1-24b-instruct'] },
+  { id:'gemini', name:'Google Gemini', sub:'Free tier · AI Studio key', tier:'freemium', mode:'gemini', apiUrl:'https://generativelanguage.googleapis.com/v1beta/models', keyUrl:'https://aistudio.google.com/apikey', model:'gemini-2.5-flash', models:['gemini-3-pro-preview','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite'] },
+  { id:'groq', name:'Groq', sub:'Open-source · free tier · ultra fast', tier:'freemium', mode:'openai', apiUrl:'https://api.groq.com/openai/v1/models', keyUrl:'https://console.groq.com/keys', model:'openai/gpt-oss-120b', models:['openai/gpt-oss-120b','meta-llama/llama-4-scout-17b-16e-instruct','llama-3.3-70b-versatile','qwen/qwen3-32b','deepseek-r1-distill-llama-70b'] },
+  { id:'openrouter', name:'OpenRouter', sub:'One key · free models + all flagships', tier:'freemium', mode:'openai', apiUrl:'https://openrouter.ai/api/v1/models', keyUrl:'https://openrouter.ai/settings/keys', model:'deepseek/deepseek-r1-0528:free', models:['deepseek/deepseek-r1-0528:free','deepseek/deepseek-chat-v3-0324:free','meta-llama/llama-3.3-70b-instruct:free','qwen/qwen3-coder:free','openai/gpt-5.1','anthropic/claude-sonnet-4.5','google/gemini-3-pro-preview'] },
+  { id:'cerebras', name:'Cerebras', sub:'Open-source · free tier · fastest chips', tier:'freemium', mode:'openai', apiUrl:'https://api.cerebras.ai/v1/models', keyUrl:'https://cloud.cerebras.ai', model:'gpt-oss-120b', models:['gpt-oss-120b','qwen-3-32b','llama-3.3-70b','llama-4-scout-17b-16e-instruct'] },
+  { id:'mistral', name:'Mistral AI', sub:'Open-weight · free experiment tier', tier:'freemium', mode:'openai', apiUrl:'https://api.mistral.ai/v1/models', keyUrl:'https://console.mistral.ai/api-keys', model:'mistral-small-latest', models:['mistral-small-latest','mistral-medium-latest','magistral-small-latest','codestral-latest','open-mistral-nemo','mistral-large-latest'] },
+  { id:'github-models', name:'GitHub Models', sub:'Free with your GitHub token', tier:'freemium', mode:'openai', apiUrl:'https://models.github.ai/inference', keyUrl:'https://github.com/settings/tokens', model:'openai/gpt-4.1', models:['openai/gpt-4.1','openai/gpt-4.1-mini','openai/gpt-4o','openai/gpt-4o-mini'] },
+  { id:'huggingface', name:'HuggingFace', sub:'Open-source hub · free credits', tier:'freemium', mode:'openai', apiUrl:'https://router.huggingface.co/v1/models', keyUrl:'https://huggingface.co/settings/tokens', model:'meta-llama/Llama-3.3-70B-Instruct', models:['meta-llama/Llama-3.3-70B-Instruct','deepseek-ai/DeepSeek-R1','Qwen/Qwen3-32B'] },
+  { id:'cohere', name:'Cohere', sub:'Free trial key', tier:'freemium', mode:'openai', apiUrl:'https://api.cohere.ai/compatibility/v1/models', keyUrl:'https://dashboard.cohere.com/api-keys', model:'command-a-03-2025', models:['command-a-03-2025','command-r-plus-08-2024','command-r-08-2024'] },
+  { id:'openai', name:'OpenAI', sub:'GPT-5.1 flagship · paid', tier:'paid', mode:'openai', apiUrl:'https://api.openai.com/v1/models', keyUrl:'https://platform.openai.com/api-keys', model:'gpt-5.1', models:['gpt-5.1','gpt-5-mini','gpt-4o','o4-mini'] },
+  { id:'anthropic', name:'Anthropic Claude', sub:'Opus 4.5 flagship · paid', tier:'paid', mode:'anthropic', apiUrl:'https://api.anthropic.com/v1/models', keyUrl:'https://console.anthropic.com/settings/keys', model:'claude-sonnet-4-5', models:['claude-opus-4-5','claude-sonnet-4-5','claude-haiku-4-5'] },
+  { id:'xai', name:'xAI Grok', sub:'Grok 4 flagship · paid', tier:'paid', mode:'openai', apiUrl:'https://api.x.ai/v1/models', keyUrl:'https://console.x.ai', model:'grok-4', models:['grok-4','grok-3-mini'] },
+  { id:'deepseek', name:'DeepSeek', sub:'V3.2 + R1 · near-free pricing', tier:'paid', mode:'openai', apiUrl:'https://api.deepseek.com/v1/models', keyUrl:'https://platform.deepseek.com/api_keys', model:'deepseek-chat', models:['deepseek-chat','deepseek-reasoner'] },
+  { id:'perplexity', name:'Perplexity Sonar', sub:'Live web search AI · paid', tier:'paid', mode:'openai', apiUrl:'https://api.perplexity.ai', keyUrl:'https://www.perplexity.ai/settings/api', model:'sonar-pro', models:['sonar-pro','sonar','sonar-reasoning-pro'] },
+  { id:'together', name:'Together AI', sub:'Open-source flagships · paid', tier:'paid', mode:'openai', apiUrl:'https://api.together.xyz/v1/models', keyUrl:'https://api.together.xyz/settings/api-keys', model:'deepseek-ai/DeepSeek-V3', models:['deepseek-ai/DeepSeek-V3','deepseek-ai/DeepSeek-R1','meta-llama/Llama-3.3-70B-Instruct-Turbo'] }
+);
+
+async function proxyAI(payload) {
+  const base = proxyBase();
+  if (!base) throw new Error('Set AI_PROXY_BASE to your live site URL for in-app AI');
+  const r = await fetch(base + '/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  return r.json();
+}
+
+const _openAiSheet = openAiSheet;
+openAiSheet = function (tab) {
+  if ((tab || S.aiTab) === 'agents' && !PROVIDERS.find(x => x.id === S.prov)) S.prov = PROVIDERS[0].id;
+  _openAiSheet(tab);
+  if (S.aiTab !== 'agents') {
+    const mic0 = $('#capMicBtn');
+    if (mic0) mic0.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { toast('Tap the text box, then use your keyboard mic 🎤 to dictate'); $('#capText')?.focus(); return; }
+      const rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false;
+      toast('Listening...');
+      rec.onresult = e => { $('#capText').value = ($('#capText').value + ' ' + e.results[0][0].transcript).trim(); toast('Captured!'); };
+      rec.onerror = () => toast('Mic denied — use keyboard mic 🎤 instead');
+      rec.start();
+    };
+    return;
+  }
+  const p = PROVIDERS.find(x => x.id === S.prov) || PROVIDERS[0];
+  const isFree = p.mode === 'workers';
+
+  /* Provider grid with tier badges */
+  const grid = $('#provGrid');
+  const tierTag = x => x.tier === 'free' ? '<span style="color:var(--ok)">● FREE</span>' : x.tier === 'freemium' ? '<span style="color:var(--warn)">● FREE TIER</span>' : '<span style="color:var(--acc2)">● PAID</span>';
+  const draw = q => {
+    grid.innerHTML = PROVIDERS.filter(x => (x.name + ' ' + x.sub + ' ' + x.tier).toLowerCase().includes(q)).map(x => {
+      const ready = x.mode === 'workers' || S.keys[x.id] ? '<span class="prov-badge">✓</span>' : '';
+      return `<button class="prov-card ${x.id === S.prov ? 'on' : ''}" data-pid="${x.id}">${ready}${x.name}<small>${tierTag(x)} · ${x.sub}</small></button>`;
+    }).join('');
+    grid.querySelectorAll('[data-pid]').forEach(el => el.onclick = () => { S.prov = el.dataset.pid; ls.set('ja_v1_prov', S.prov); openAiSheet('agents'); });
+  };
+  draw('');
+  const ps = $('#provSearch');
+  ps.placeholder = `Search ${PROVIDERS.length} providers — free & paid...`;
+  ps.oninput = e => draw(e.target.value.toLowerCase());
+  if (!$('#tierLegend')) grid.insertAdjacentHTML('afterend', '<div id="tierLegend" style="font-size:10px;color:var(--mut);margin:-4px 0 10px">🟢 FREE = no key · 🟡 FREE TIER = free plan + free key · 🟣 PAID = flagship models</div>');
+
+  /* Model dropdown (latest first) */
+  const keyEl = $('#agentKey'), keyLbl = keyEl.previousElementSibling;
+  const models = p.models || [p.model];
+  const savedMap = ls.get('ja_v1_models', {}) || {};
+  const cur = models.includes(savedMap[p.id]) ? savedMap[p.id] : p.model;
+  const ml = document.createElement('label'); ml.className = 'lbl'; ml.textContent = 'Model';
+  const sel = document.createElement('select'); sel.id = 'agentModel'; sel.className = 'inp'; sel.style.marginBottom = '8px';
+  sel.innerHTML = models.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${m}</option>`).join('');
+  sel.onchange = () => { const m = ls.get('ja_v1_models', {}) || {}; m[p.id] = sel.value; ls.set('ja_v1_models', m); $('#pSub').textContent = p.sub + ' · ' + sel.value; };
+  keyLbl.parentNode.insertBefore(ml, keyLbl);
+  keyLbl.parentNode.insertBefore(sel, keyLbl);
+  $('#pSub').textContent = p.sub + ' · ' + cur;
+
+  if (isFree) {
+    keyLbl.textContent = 'No API key needed ✓ — runs on your own Cloudflare free allowance';
+    keyEl.classList.add('hidden');
+    $('#agentKeyLink').textContent = 'Cloudflare Dashboard ↗';
+    $('#agentVerifyBtn').textContent = '✓ Test Free AI';
+  }
+
+  const log = $('#agentLog');
+  const getSel = () => $('#agentModel')?.value || p.model;
+  $('#agentVerifyBtn').onclick = async () => {
+    const key = isFree ? '' : $('#agentKey').value.trim();
+    if (!isFree && !key) { log.innerHTML = '<span class="er">✗ Enter an API key first.</span>'; return; }
+    if (!isFree) { S.keys[p.id] = key; ls.set('ja_v1_keys', S.keys); }
+    log.innerHTML = '<span class="inf">Verifying via your Worker...</span>';
+    try {
+      const j = await proxyAI({ action: 'verify', mode: p.mode, apiUrl: p.apiUrl, model: getSel(), key });
+      log.innerHTML = j.ok ? `<span class="ok">✓ Verified live with ${p.name}!</span>` : `<span class="er">✗ ${j.error || 'HTTP ' + j.status}</span>`;
+    } catch (e) { log.innerHTML = `<span class="er">✗ ${e.message}</span>`; }
+  };
+  $('#agentRunBtn').onclick = async () => {
+    const key = isFree ? '' : $('#agentKey').value.trim();
+    const task = $('#agentPrompt').value.trim();
+    if (!isFree && !key) { log.innerHTML = '<span class="er">✗ Need an API key (or pick Jadoon Free AI ⚡ — no key).</span>'; return; }
+    if (!task) { log.innerHTML = '<span class="er">✗ Type a task prompt first.</span>'; return; }
+    if (!isFree) { S.keys[p.id] = key; ls.set('ja_v1_keys', S.keys); }
+    log.innerHTML = `<span class="inf">Running ${p.name} · ${getSel()}...</span>`;
+    const sys = 'Reply ONLY with raw Jadoon Agency commands, one per line. Supported:\n' + CMD_DOCS.map(c => c[0]).join('\n');
+    try {
+      const j = await proxyAI({ action: 'run', mode: p.mode, apiUrl: p.apiUrl, model: getSel(), key, system: sys, task });
+      if (!j.ok || !j.text) { log.innerHTML = `<span class="er">✗ ${j.error || 'Empty response'}</span>`; return; }
+      const logs = runCommands(j.text.replace(/```/g, ''));
+      log.innerHTML = logs.map(x => `<div class="${x.startsWith('✓') ? 'ok' : 'er'}">${x}</div>`).join('');
+    } catch (e) { log.innerHTML = `<span class="er">✗ ${e.message}</span>`; }
+  };
+};
+/* ================= END UPGRADE PACK ================= */
 </script>
 </body>
 </html>
