@@ -1,0 +1,6 @@
+{
+  "appId": "com.jadoonagency.editor",
+  "appName": "Jadoon Agency Editor",
+  "webDir": "public",
+  "bundledWebRuntime": false
+}
