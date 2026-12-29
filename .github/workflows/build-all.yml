@@ -2,6 +2,10 @@ name: Build All Apps
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 jobs:
   verify:
@@ -17,6 +21,7 @@ jobs:
 
   build-android:
     needs: verify
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,13 +34,23 @@ jobs:
           java-version: 17
       - run: npm ci || npm install --no-audit --no-fund
       - run: npx cap add android
-      - name: Add microphone permissions (idempotent)
+      - name: Add microphone permissions (idempotent XML update)
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          grep -q 'android.permission.RECORD_AUDIO' "$MANIFEST" || \
-            sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application|' "$MANIFEST"
-          grep -q 'android.permission.MODIFY_AUDIO_SETTINGS' "$MANIFEST" || \
-            sed -i 's|<application|<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' "$MANIFEST"
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS"
+            ];
+            for (const perm of perms) {
+              if (!xml.includes(perm)) {
+                xml = xml.replace(/<application\b/, `<uses-permission android:name="${perm}" />\n    <application`);
+              }
+            }
+            fs.writeFileSync(p, xml);
+          '
       - run: npx cap sync android
       - name: Build Android APK (Signed Release if secret present, else Debug)
         env:
@@ -65,6 +80,7 @@ jobs:
 
   build-windows:
     needs: verify
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -83,6 +99,7 @@ jobs:
 
   build-mac:
     needs: verify
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +107,7 @@ jobs:
         with:
           node-version: 20
       - run: npm ci || npm install --no-audit --no-fund
-      - name: Build Intel + Apple Silicon DMGs
+      - name: Build Intel + Apple Silicon DMGs (signed if MAC_CSC_LINK set)
         run: npx electron-builder --mac dmg --x64 --arm64
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -102,6 +119,7 @@ jobs:
 
   build-ios:
     needs: verify
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -115,7 +133,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" ios/App/App/Info.plist || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Microphone is used for voice captions and dictation.'" ios/App/App/Info.plist
       - run: npx cap sync ios
-      - name: Build unsigned iPhone app
+      - name: Build iPhone app (unsigned IPA for sideloading/re-signing)
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
