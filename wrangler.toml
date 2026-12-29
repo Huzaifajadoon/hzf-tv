@@ -1,0 +1,18 @@
+name = "hzf-tv"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[ai]
+binding = "AI"
+
+# Optional global rate limiting & auth gate (recommended for production):
+# 1. Run: npx wrangler secret put API_AUTH_TOKEN
+# 2. Uncomment below after creating a KV namespace (`npx wrangler kv namespace create RATE_LIMIT_KV`):
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
