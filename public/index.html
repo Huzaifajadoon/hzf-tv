@@ -2039,6 +2039,249 @@ openAiSheet = function (tab) {
   };
 };
 /* ================= END UPGRADE PACK ================= */
+  /* ================= JADOON V1.1 UPGRADE PACK ================= */
+/* CONFIG — the only 2 lines you may ever edit */
+const GOOGLE_CLIENT_ID = '';            // ← paste your Google Client ID here (guide below)
+const AI_PROXY_BASE = '';               // ← optional: your live site URL, e.g. 'https://hzf-tv.xxxx.workers.dev' (needed only inside native apps)
+
+/* ---------- 1) PERSISTENT MEDIA (IndexedDB) ---------- */
+const MediaDB = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('ja_v1_media', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  return {
+    async put(id, blob) { try { const db = await open(); return new Promise(res => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(blob, id); tx.oncomplete = res; tx.onerror = res; }); } catch {} },
+    async get(id) { try { const db = await open(); return new Promise(res => { const rq = db.transaction('files').objectStore('files').get(id); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); }); } catch { return null; } }
+  };
+})();
+
+$('#mediaInput').onchange = e => {
+  [...e.target.files].forEach(f => {
+    const url = URL.createObjectURL(f), id = uid();
+    MediaDB.put(id, f);
+    if (f.type.startsWith('image/')) { const im = new Image(); im.onload = renderFrame; im.src = url; S.mediaMap[id] = im; S.clips.push(mkClip({ id, track: 'L2', kind: 'image', name: f.name.slice(0, 16), start: S.t, dur: 4 })); S.selId = id; }
+    else if (f.type.startsWith('video/')) { const vd = document.createElement('video'); vd.src = url; vd.muted = true; vd.playsInline = true; vd.onloadeddata = renderFrame; S.mediaMap[id] = vd; S.clips.push(mkClip({ id, track: 'L1', kind: 'video', name: f.name.slice(0,16), start: S.t, dur: 5 })); S.selId = id; }
+    else { const au = new Audio(); au.src = url; S.mediaMap[id] = au; S.clips.push(mkClip({ id, track: 'A1', kind: 'audio', name: f.name.slice(0,16), start: S.t, dur: 5 })); S.selId = id; }
+  });
+  renderAll(); toast('Imported + saved to device ✓');
+};
+
+async function restoreMedia() {
+  let n = 0;
+  for (const c of S.clips) {
+    if (S.mediaMap[c.id]) continue;
+    const blob = await MediaDB.get(c.id);
+    if (!blob) continue;
+    const url = URL.createObjectURL(blob);
+    if (c.kind === 'image') { const im = new Image(); im.onload = renderFrame; im.src = url; S.mediaMap[c.id] = im; }
+    else if (c.kind === 'video') { const vd = document.createElement('video'); vd.src = url; vd.muted = true; vd.playsInline = true; vd.onloadeddata = renderFrame; S.mediaMap[c.id] = vd; }
+    else if (c.kind === 'audio') { const au = new Audio(); au.src = url; S.mediaMap[c.id] = au; }
+    n++;
+  }
+  if (n) { renderAll(); toast(`Restored ${n} media file${n > 1 ? 's' : ''} ✓`); }
+}
+const _openProject = openProject;
+openProject = function (id) { const r = _openProject(id); Promise.resolve(r).then(restoreMedia); return r; };
+
+/* ---------- 2) FULL-LENGTH VIDEO EXPORT + CANCEL ---------- */
+let _exporting = false;
+exportWebm = function () {
+  if (_exporting) return toast('Export already running');
+  try {
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || 'video/webm';
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const stream = cv.captureStream(S.fps);
+    const rec = new MediaRecorder(stream, { mimeType: mime });
+    const chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const total = Math.max(0.5, S.dur), ms = total * 1000, t0 = Date.now();
+    _exporting = true;
+    const btn = $('#expWebmBtn'); if (btn) { btn.disabled = true; btn.textContent = '● Recording...'; }
+    let cancel = $('#expCancelBtn');
+    if (!cancel) { cancel = document.createElement('button'); cancel.id = 'expCancelBtn'; cancel.className = 'pill danger'; cancel.textContent = '■ Stop & Save'; $('#expStatus').parentElement.appendChild(cancel); }
+    cancel.classList.remove('hidden');
+    let stopped = false;
+    const finish = early => { if (stopped) return; stopped = true; try { rec.stop(); } catch {} setPlay(false); if (early) toast('Stopped early — saving recorded part'); };
+    cancel.onclick = () => finish(true);
+    const fmt = s => `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(Math.floor(s % 60)).padStart(2,'0')}`;
+    const iv = setInterval(() => {
+      const el = (Date.now() - t0) / 1000;
+      $('#expBar').style.width = Math.min(100, Math.round(el / total * 100)) + '%';
+      $('#expStatus').textContent = `Recording ${fmt(el)} / ${fmt(total)} (${ext.toUpperCase()})`;
+    }, 200);
+    rec.onstop = () => {
+      clearInterval(iv); _exporting = false;
+      if (btn) { btn.disabled = false; btn.textContent = '↓ Export Video'; }
+      cancel.classList.add('hidden');
+      $('#expBar').style.width = '100%';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(chunks, { type: mime }));
+      a.download = `jadoon-export.${ext}`; a.click();
+      $('#expStatus').textContent = `Saved full ${fmt(Math.min((Date.now()-t0)/1000, total))} .${ext.toUpperCase()} ✓`;
+    };
+    S.t = 0; setPlay(true); rec.start(1000);
+    $('#expStatus').textContent = `Recording full ${fmt(total)}...`;
+    setTimeout(() => finish(false), ms + 150);
+  } catch { _exporting = false; $('#expStatus').textContent = 'Video recording unavailable on this browser.'; }
+};
+$('#expWebmBtn').onclick = exportWebm;
+
+/* ---------- 3) REAL GOOGLE SIGN-IN + DRIVE SYNC ---------- */
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+let gToken = null, gExp = 0, gClient = null, driveTimer = null, driveWarned = false;
+const proxyBase = () => AI_PROXY_BASE || ((location.hostname === 'localhost' || location.protocol === 'capacitor:' || location.protocol === 'file:') ? '' : location.origin);
+
+function loadGIS() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.onload = res; s.onerror = () => rej(new Error('GIS load failed'));
+    document.head.appendChild(s);
+  });
+}
+function getToken(interactive) {
+  return new Promise(async (res, rej) => {
+    try {
+      await loadGIS();
+      if (!gClient) gClient = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID, scope: DRIVE_SCOPE,
+        callback: r => { if (r.access_token) { gToken = r.access_token; gExp = Date.now() + (r.expires_in * 1000 - 60000); res(gToken); } else rej(new Error('No token')); },
+        error_callback: e => rej(e)
+      });
+      gClient.requestAccessToken({ prompt: interactive ? 'consent' : '' });
+    } catch (e) { rej(e); }
+  });
+}
+async function validToken(interactive) {
+  if (gToken && Date.now() < gExp) return gToken;
+  return getToken(interactive);
+}
+async function driveFetch(url, opts = {}) {
+  const t = await validToken(false);
+  opts.headers = { ...(opts.headers || {}), Authorization: 'Bearer ' + t };
+  return fetch(url, opts);
+}
+async function drivePull() {
+  try {
+    const q = encodeURIComponent("name='jadoon-cloud.json'");
+    const lr = await driveFetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)`);
+    const lj = await lr.json();
+    const fid = lj?.files?.[0]?.id;
+    if (!fid) return;
+    ls.set('ja_v1_drive_file', fid);
+    const fr = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fid}?alt=media`);
+    const data = await fr.json();
+    const have = new Set(S.projects.map(p => p.id));
+    (data.projects || []).forEach(p => { if (!have.has(p.id)) S.projects.push(p); });
+    (data.skills || []).forEach(s => { if (!S.skills.includes(s)) S.skills.push(s); });
+    ls.set('ja_v1_projects', S.projects); ls.set('ja_v1_skills', S.skills);
+    renderHub(); toast('Drive sync pulled ✓');
+  } catch { /* silent — offline or token expired */ }
+}
+async function drivePush() {
+  if (!S.user?.google || !GOOGLE_CLIENT_ID) return;
+  try {
+    const data = JSON.stringify({ v: 1, projects: S.projects, skills: S.skills, refs: S.refs });
+    let fid = ls.get('ja_v1_drive_file', null);
+    if (fid) {
+      await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${fid}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: data });
+    } else {
+      const b = 'ja' + Date.now();
+      const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: 'jadoon-cloud.json', parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${data}\r\n--${b}--`;
+      const r = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body });
+      const j = await r.json(); if (j.id) ls.set('ja_v1_drive_file', j.id);
+    }
+  } catch {
+    if (!driveWarned) { driveWarned = true; toast('Drive push paused — will retry on next save'); }
+  }
+}
+function queueDrivePush() { if (!S.user?.google || !GOOGLE_CLIENT_ID) return; clearTimeout(driveTimer); driveTimer = setTimeout(drivePush, 2500); }
+const _saveProj = saveProj;
+saveProj = function () { const r = _saveProj.apply(this, arguments); queueDrivePush(); return r; };
+
+$('#googleSignInBtn').onclick = async () => {
+  if (!GOOGLE_CLIENT_ID) {
+    S.user = { name: 'Local User', email: 'local@device' };
+    ls.set('ja_v1_user', S.user); showView('hub');
+    toast('Local mode — add Google Client ID to enable real Google login');
+    return;
+  }
+  try {
+    toast('Opening Google...');
+    await validToken(true);
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + gToken } });
+    const u = await r.json();
+    S.user = { name: u.name || u.email, email: u.email, picture: u.picture, google: true };
+    ls.set('ja_v1_user', S.user);
+    showView('hub'); toast('Signed in with Google ✓');
+    drivePull();
+  } catch { toast('Google sign-in cancelled or failed'); }
+};
+$('#hubUserBtn').onclick = () => openPicker('Account', [
+  { value: 'info', label: (S.user?.email || 'Signed in') + (S.user?.google ? ' · Drive ✓' : ' · Local') },
+  { value: 'push', label: '☁ Sync to Drive now' },
+  { value: 'out', label: 'Sign Out' }
+], '', v => {
+  if (v === 'push') { if (S.user?.google) { drivePush(); drivePull(); toast('Syncing...'); } else toast('Sign in with Google first'); }
+  if (v === 'out') {
+    try { if (gToken && window.google) google.accounts.oauth2.revoke(gToken); } catch {}
+    gToken = null; S.user = null; ls.set('ja_v1_user', null); showView('auth');
+  }
+});
+setTimeout(() => { if (S.user?.google && GOOGLE_CLIENT_ID) validToken(false).then(drivePull).catch(() => {}); }, 1800);
+
+/* ---------- 4) AI AGENTS THROUGH YOUR WORKER (no CORS) ---------- */
+async function proxyAI(payload) {
+  const base = proxyBase();
+  if (!base) throw new Error('Set AI_PROXY_BASE to your live site URL for in-app AI');
+  const r = await fetch(base + '/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  return r.json();
+}
+const _openAiSheet = openAiSheet;
+openAiSheet = function (tab) {
+  _openAiSheet(tab);
+  const p = PROVIDERS.find(x => x.id === S.prov) || PROVIDERS[0];
+  const runBtn = $('#agentRunBtn'), verBtn = $('#agentVerifyBtn'), log = $('#agentLog');
+  if (verBtn) verBtn.onclick = async () => {
+    const key = $('#agentKey').value.trim();
+    if (!key) { log.innerHTML = '<span class="er">✗ Enter an API key first.</span>'; return; }
+    S.keys[p.id] = key; ls.set('ja_v1_keys', S.keys);
+    log.innerHTML = '<span class="inf">Verifying via your Worker...</span>';
+    try {
+      const j = await proxyAI({ action: 'verify', mode: p.mode, apiUrl: p.apiUrl, key });
+      log.innerHTML = j.ok ? `<span class="ok">✓ Verified live with ${p.name}!</span>` : `<span class="er">✗ ${j.error || 'HTTP ' + j.status}</span>`;
+    } catch (e) { log.innerHTML = `<span class="er">✗ ${e.message}</span>`; }
+  };
+  if (runBtn) runBtn.onclick = async () => {
+    const key = $('#agentKey').value.trim(), task = $('#agentPrompt').value.trim();
+    if (!key || !task) { log.innerHTML = '<span class="er">✗ Need API key and task prompt.</span>'; return; }
+    S.keys[p.id] = key; ls.set('ja_v1_keys', S.keys);
+    log.innerHTML = `<span class="inf">Running ${p.name} via your Worker...</span>`;
+    const sys = 'Reply ONLY with raw Jadoon Agency commands, one per line. Supported:\n' + CMD_DOCS.map(c => c[0]).join('\n');
+    try {
+      const j = await proxyAI({ action: 'run', mode: p.mode, apiUrl: p.apiUrl, model: p.model, key, system: sys, task });
+      if (!j.ok || !j.text) { log.innerHTML = `<span class="er">✗ ${j.error || 'Empty response'}</span>`; return; }
+      const logs = runCommands(j.text.replace(/```/g, ''));
+      log.innerHTML = logs.map(x => `<div class="${x.startsWith('✓') ? 'ok' : 'er'}">${x}</div>`).join('');
+    } catch (e) { log.innerHTML = `<span class="er">✗ ${e.message}</span>`; }
+  };
+  const mic = $('#capMicBtn');
+  if (mic) mic.onclick = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast('Tap the text box, then use your keyboard mic 🎤 to dictate'); $('#capText')?.focus(); return; }
+    const rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false;
+    toast('Listening...');
+    rec.onresult = e => { $('#capText').value = ($('#capText').value + ' ' + e.results[0][0].transcript).trim(); toast('Captured!'); };
+    rec.onerror = () => toast('Mic denied — use keyboard mic 🎤 instead');
+    rec.start();
+  };
+};
+/* ================= END UPGRADE PACK ================= */
 </script>
 </body>
 </html>
