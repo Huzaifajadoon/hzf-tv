@@ -16,6 +16,10 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm install
+      - run: npx cap add android
+      - name: Add microphone permissions
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' android/app/src/main/AndroidManifest.xml
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
@@ -32,6 +36,8 @@ jobs:
           node-version: 20
       - run: npm install
       - run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
       - uses: actions/upload-artifact@v4
         with:
           name: jadoon-windows-exe
@@ -45,7 +51,10 @@ jobs:
         with:
           node-version: 20
       - run: npm install
-      - run: npm run build:mac
+      - name: Build Intel + Apple Silicon DMGs
+        run: npx electron-builder --mac dmg --x64 --arm64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
       - uses: actions/upload-artifact@v4
         with:
           name: jadoon-mac-dmg
@@ -59,12 +68,18 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - run: npx cap add ios
+      - name: Add microphone permission text
+        run: |
+          /usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Microphone is used for voice captions and dictation.'" ios/App/App/Info.plist
       - run: npx cap sync ios
-      - run: |
+      - name: Build unsigned iPhone app
+        run: |
           cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -archivePath build/App.xcarchive archive
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           mkdir -p Payload
-          cp -r build/App.xcarchive/Products/Applications/App.app Payload/
+          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
           zip -r jadoon-ios-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
