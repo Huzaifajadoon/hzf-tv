@@ -1,4 +1,4 @@
-/* Jadoon Agency Studio — Data & Provider Libraries (v3.2) */
+/* Jadoon Agency Studio — Data & Provider Libraries (v1.0) */
 'use strict';
 /* ====== LIBRARIES (100+ EACH, COMPACT) ====== */
 const RATIOS=[['9:16 Reel',540,960],['16:9 YouTube',960,540],['1:1 Square',720,720],['4:5 Portrait',640,800],['21:9 Cinema',1008,432],['3:4 Story',600,800]];
@@ -85,28 +85,28 @@ const PROVIDERS=[
   ['workers_deepseek','Workers AI · DeepSeek R1','FREE · No Key · Reasoning','https://developers.cloudflare.com/workers-ai/','/api/ai','workers','@cf/deepseek-ai/deepseek-r1-distill-qwen-32b','free-nokey',false,['@cf/deepseek-ai/deepseek-r1-distill-qwen-32b','@cf/qwen/qwq-32b'],'10K neurons/day'],
 
   // --- PAID FRONTIER SOTA (2026) ---
-  ['openai','OpenAI','GPT-4.1 / o4 Family','https://platform.openai.com/api-keys','https://api.openai.com/v1/models','openai','gpt-4.1-mini','paid-sota',true,['gpt-4.1-mini','gpt-4.1','gpt-4o-mini','o4-mini'],'Paid per token'],
-  ['claude','Anthropic Claude','Claude Sonnet 4 / Haiku','https://console.anthropic.com/settings/keys','https://api.anthropic.com/v1/messages','anthropic','claude-sonnet-4-20250514','paid-sota',true,['claude-sonnet-4-20250514','claude-3-5-haiku-latest','claude-3-7-sonnet-latest'],'Paid per token'],
-  ['gemini','Google Gemini','Gemini 2.5 Flash · Free Tier','https://aistudio.google.com/apikey','https://generativelanguage.googleapis.com/v1beta/models','gemini','gemini-2.5-flash','paid-sota',true,['gemini-2.5-flash','gemini-2.5-pro','gemini-2.0-flash'],'Free tier + Paid'],
-  ['xai','xAI Grok','Grok 3 / Mini','https://console.x.ai/','https://api.x.ai/v1/models','openai','grok-3-mini','paid-sota',true,['grok-3-mini','grok-3','grok-2-latest'],'Paid per token'],
+  ['openai','OpenAI','GPT-6.3 / 6.2 / 6.1 / 6 Family','https://platform.openai.com/api-keys','https://api.openai.com/v1/models','openai','gpt-6.3-astra','paid-sota',true,['gpt-6.3-astra','gpt-6.2-sol','gpt-6.1-terra','gpt-6-luna'],'Paid per token'],
+  ['claude','Anthropic Claude','Claude Fable / Opus / Sonnet / Haiku 5','https://console.anthropic.com/settings/keys','https://api.anthropic.com/v1/messages','anthropic','claude-sonnet-5-6','paid-sota',true,['claude-fable-5-2','claude-opus-5-6','claude-sonnet-5-6','claude-haiku-5-5'],'Paid per token'],
+  ['gemini','Google Gemini','Gemini 4 / Helium / 3.5 / Omni','https://aistudio.google.com/apikey','https://generativelanguage.googleapis.com/v1beta/models','gemini','gemini-4-carbon','paid-sota',true,['gemini-4-carbon','gemini-4-neon','gemini-helium','gemini-4-hydrogen','gemini-3.5-flash-lite','gemini-omni-1.2-flash'],'Free tier + Paid'],
+  ['xai','xAI Grok','Grok 4.7','https://console.x.ai/','https://api.x.ai/v1/models','openai','Grok 4.7','paid-sota',true,['Grok 4.7','grok-4.7'],'Paid per token'],
   ['perplexity','Perplexity','Sonar Web Search','https://www.perplexity.ai/settings/api','https://api.perplexity.ai/chat/completions','openai','sonar','paid-sota',true,['sonar','sonar-pro','sonar-reasoning'],'Paid per request'],
   ['cohere','Cohere','Command A / R+','https://dashboard.cohere.com/api-keys','https://api.cohere.ai/compatibility/v1/models','openai','command-r-plus','paid-sota',true,['command-r-plus','command-r7b-12-2024'],'Trial limit'],
 
   // --- FREE TIER CLOUD ROUTERS (OPEN-SOURCE + FRONTIER) ---
   ['openrouter','OpenRouter','300+ Free & Paid Models','https://openrouter.ai/keys','https://openrouter.ai/api/v1/models','openai','deepseek/deepseek-r1:free','free-tier',true,['deepseek/deepseek-r1:free','qwen/qwen3-coder:free','google/gemma-4-31b-it:free','meta-llama/llama-4-scout:free','openai/gpt-6-luna','anthropic/claude-sonnet-5-6'],'~50 req/day free'],
-  ['github','GitHub Models','Free Dev Quota · SOTA','https://github.com/marketplace/models','https://models.github.ai/inference/models','openai','openai/gpt-4.1-mini','free-tier',true,['openai/gpt-4.1-mini','deepseek/DeepSeek-R1','meta/Llama-4-Scout-17B-16E-Instruct'],'Daily dev quota'],
+  ['github','GitHub Models','Free Dev Quota · SOTA','https://github.com/marketplace/models','https://models.github.ai/inference/models','openai','openai/gpt-6-luna','free-tier',true,['openai/gpt-6-luna','deepseek/deepseek-v4-pro','meta/Llama-4-Scout-17B-16E-Instruct'],'Daily dev quota'],
   ['groq','Groq','Ultra-Fast Free Tier','https://console.groq.com/keys','https://api.groq.com/openai/v1/models','openai','openai/gpt-oss-120b','free-tier',true,['openai/gpt-oss-120b','openai/gpt-oss-20b','llama-3.3-70b-versatile','qwen/qwen3-32b'],'Free RPM limit'],
   ['cerebras','Cerebras','Wafer-Scale Free Tier','https://cloud.cerebras.ai/','https://api.cerebras.ai/v1/models','openai','gpt-oss-120b','free-tier',true,['gpt-oss-120b','llama-3.3-70b','qwen-3-32b'],'1M tok/day free'],
   ['huggingface','Hugging Face','Open-Source Router','https://huggingface.co/settings/tokens','https://router.huggingface.co/v1/models','openai','Qwen/Qwen3.6-27B','free-tier',true,['Qwen/Qwen3.6-27B','google/gemma-4-31b-it','deepseek-ai/DeepSeek-V4-Pro'],'Monthly free credit'],
   ['nvidia','NVIDIA NIM','Nemotron 3 Ultra · Free Tier','https://build.nvidia.com/','https://integrate.api.nvidia.com/v1/models','openai','nvidia/nemotron-3-super','free-tier',true,['nvidia/nemotron-3-super','nvidia/nemotron-3-ultra','meta/llama-4-scout-17b-16e-instruct'],'Free dev credits'],
 
   // --- OPEN-SOURCE FRONTIER LEADERS (2026) ---
-  ['deepseek','DeepSeek','V3 / R1 Reasoner (MIT)','https://platform.deepseek.com/api_keys','https://api.deepseek.com/v1/models','openai','deepseek-chat','open-source',true,['deepseek-chat','deepseek-reasoner'],'Low-cost API'],
+  ['deepseek','DeepSeek','Flash / V4 Pro (MIT)','https://platform.deepseek.com/api_keys','https://api.deepseek.com/v1/models','openai','deepseek-flash','open-source',true,['deepseek-flash','deepseek-v4-pro'],'Low-cost API'],
   ['qwen','Alibaba Qwen','Qwen Plus / Turbo (Apache)','https://dashscope.console.aliyun.com/apiKey','https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models','openai','qwen-plus','open-source',true,['qwen-plus','qwen-turbo','qwen-max'],'Free starter quota'],
   ['moonshot','Moonshot Kimi','Moonshot v1','https://platform.moonshot.ai/console/api-keys','https://api.moonshot.ai/v1/models','openai','moonshot-v1-8k','open-source',true,['moonshot-v1-8k','moonshot-v1-32k'],'Trial credits'],
   ['zhipu','Z.ai / Zhipu GLM','GLM-4 Flash / Plus','https://open.bigmodel.cn/usercenter/apikeys','https://open.bigmodel.cn/api/paas/v4/models','openai','glm-4-flash','open-source',true,['glm-4-flash','glm-4-plus'],'Flash free limit'],
   ['minimax','MiniMax','MiniMax Text-01 / ABAB','https://www.minimaxi.com/platform','https://api.minimaxi.chat/v1/models','openai','abab6.5s-chat','open-source',true,['abab6.5s-chat','MiniMax-Text-01'],'Trial quota'],
-  ['mistral','Mistral AI','Mistral Small 4 / Large','https://console.mistral.ai/api-keys/','https://api.mistral.ai/v1/models','openai','mistral-small-latest','open-source',true,['mistral-small-latest','codestral-latest','mistral-large-latest'],'Free tier limit'],
+  ['mistral','Mistral AI','Large 4 / 5 Flash / Voxtral','https://console.mistral.ai/api-keys/','https://api.mistral.ai/v1/models','openai','mistral-large-4','open-source',true,['mistral-large-4','mistral-5-flash','Voxtral'],'Free tier limit'],
   ['together','Together AI','Open-Weight Cloud','https://api.together.xyz/settings/api-keys','https://api.together.xyz/v1/models','openai','deepseek-ai/DeepSeek-V4-Pro','open-source',true,['deepseek-ai/DeepSeek-V4-Pro','meta-llama/Llama-4-Scout-17B-16E-Instruct','Qwen/Qwen3.6-27B'],'Starter credit'],
   ['fireworks','Fireworks AI','Fast Open Models','https://fireworks.ai/account/api-keys','https://api.fireworks.ai/inference/v1/models','openai','accounts/fireworks/models/deepseek-v4-pro','open-source',true,['accounts/fireworks/models/deepseek-v4-pro','accounts/fireworks/models/llama4-scout-instruct'],'Starter credit'],
   ['sambanova','SambaNova','RDU Fast Inference','https://cloud.sambanova.ai/apis','https://api.sambanova.ai/v1/models','openai','Meta-Llama-3.3-70B-Instruct','open-source',true,['Meta-Llama-3.3-70B-Instruct','DeepSeek-R1'],'Free tier RPM'],
@@ -138,7 +138,7 @@ const PROVIDERS=[
   ['databricks','Databricks','Mosaic AI','https://accounts.cloud.databricks.com/','','proxy','databricks-meta-llama','paid-sota',true,['databricks-meta-llama'],'Enterprise billed'],
   ['snowflake','Snowflake','Cortex AI','https://app.snowflake.com/','','proxy','llama4-scout','paid-sota',true,['llama4-scout'],'Enterprise billed'],
   ['replicate','Replicate','Model Cloud','https://replicate.com/account/api-tokens','','proxy','meta/meta-llama-3-70b','open-source',true,['meta/meta-llama-3-70b'],'Pay per run'],
-  ['webhook','Custom Webhook','Any OpenAI REST API','https://developers.cloudflare.com/workers/','','webhook','gpt-4.1-mini','local',false,['gpt-4.1-mini','custom'],'Custom endpoint']
+  ['webhook','Custom Webhook','Any OpenAI REST API','https://developers.cloudflare.com/workers/','','webhook','gpt-6-luna','local',false,['gpt-6-luna','custom'],'Custom endpoint']
 ].map(([id,name,sub,keyUrl,apiUrl,mode,model,tier,needsKey,altModels,freeLimit])=>{
   const billingGroup=(id==='gemini'||tier==='free-tier'||(tier==='open-source'&&/free|trial|starter/i.test(freeLimit||'')))?'free-limit'
     :(tier==='free-nokey'||tier==='local')?'free'
@@ -148,6 +148,21 @@ const PROVIDERS=[
 
 const TIER_LABELS={'free-nokey':'FREE · NO KEY','free-tier':'FREE LIMIT','open-source':'OPEN SOURCE','paid-sota':'PAID SOTA','local':'LOCAL / FREE'};
 const BILLING_LABELS={'free':'FREE','free-limit':'FREE LIMIT','paid':'PAID'};
+const BROWSER_AI_MODELS={
+  transformersCdn:'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2',
+  captions:[
+    {id:'whisper-turbo',label:'Whisper Large v3 Turbo (WebGPU)',model:'onnx-community/whisper-large-v3-turbo',device:'webgpu'},
+    {id:'whisper-base',label:'Whisper Base (WASM Fallback)',model:'onnx-community/whisper-base',device:'wasm'}
+  ],
+  matting:[
+    {id:'modnet',label:'MODNet (Portrait Matting)',model:'Xenova/modnet',device:'wasm'},
+    {id:'birefnet',label:'BiRefNet Lite (Subject Cutout)',model:'onnx-community/BiRefNet_lite',device:'webgpu'},
+    {id:'matanyone2',label:'MatAnyone 2 (Optional Backend)',model:'pq-yang/matanyone2',device:'backend'}
+  ],
+  stems:[
+    {id:'htdemucs',label:'HTDemucs v4 (WebGPU Stems)',model:'timcsy/demucs-web',device:'webgpu'}
+  ]
+};
 const AGENT_RECIPES=[
   {n:'Viral 9:16 Hook',cmd:'ratio 9:16; bg linear-gradient(135deg,#2a0e5a,#090412); add text "STOP SCROLLING"; font Anton; size 68; color #ffffff; glow 28; anim pop; easing smooth; add sfx whoosh'},
   {n:'Cinematic Grade',cmd:'lut cinema pro; contrast 114; vignette 38; fadein 0.4; fadeout 0.5; easing ease-in-out'},
@@ -292,5 +307,32 @@ const CMD_DOCS=[
   ['profile "Huzaifa"','Update local creator profile name','Auth'],
   ['logout','Sign out of current session','Auth'],
   ['edit anim','Open inspector tab (transform/crop/fx/color/text/tr/audio/anim)','View'],
-  ['ai agents','Open Jadoon AI tab (free/dict/tools/agents)','View']
+  ['ai refs','Open Jadoon AI References & Skill Groups tab','View'],
+  ['copy ai prompt','Copy complete AI chatbot instructions with active reference skill','AI'],
+  ['ref list','List all Reference Groups and file counts','References'],
+  ['ref select "Vox Style Edit"','Activate a Reference Group for AI agents','References'],
+  ['ref clear','Clear pinned Reference Group (use auto-match)','References'],
+  ['ref save "My Workflow"','Save last executed command workflow as a new Reference Group','References'],
+  ['ai agents','Open Jadoon AI tab (free/dict/tools/refs/agents)','View'],
+  // Layer Targeting, Grouping & Reordering
+  ['on L2 scale 120','Run any command targeting a specific layer','Timeline'],
+  ['all clips opacity 80','Run any command across all unlocked clips','Timeline'],
+  ['split all','Split all unlocked clips at playhead','Timeline'],
+  ['group','Link multi-selected clips with shared groupId','Timeline'],
+  ['ungroup','Unlink clips from their group','Timeline'],
+  ['merge clips','Combine selected clips into a compound clip','Timeline'],
+  ['layer up','Move selected clip one visual/audio layer up','Timeline'],
+  ['layer down','Move selected clip one layer down','Timeline'],
+  ['move layer L1','Move selected clip to a specific track ID','Timeline'],
+  // Parameterized Keyframes
+  ['keyframe x=10 y=-20 scale=120 rot=0 at 1.5s','Add keyframe with exact values and time','Keyframes'],
+  // Real Browser-Side AI & Pro Chroma
+  ['chroma pro #00ff00 38 15 40','Pro YCbCr/HSL chroma key (color tol feather spill)','Color & FX'],
+  ['ai captions auto','Transcribe selected audio/video via Whisper WebGPU/WASM','AI'],
+  ['ai matting modnet','Run AI subject matting (modnet/birefnet/matanyone2)','AI'],
+  ['ai stems','Separate vocals & instrumental via HTDemucs v4','AI'],
+  // Google Drive Sync
+  ['drive connect','Sign in with Google Drive scope (drive.file)','Auth'],
+  ['drive sync','Sync references & project JSONs to Drive folder','Auth'],
+  ['drive status','Show Google Drive sync status','Auth']
 ];
