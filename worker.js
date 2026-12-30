@@ -365,7 +365,7 @@ async function handleAI(request, env, cors) {
 }
 
 const SECURITY_HEADERS = {
-  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Cross-Origin-Embedder-Policy": "credentialless",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -373,12 +373,13 @@ const SECURITY_HEADERS = {
   "Permissions-Policy": "camera=(), geolocation=(), payment=(), microphone=(self)",
   "Content-Security-Policy": [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://accounts.google.com https://apis.google.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: data:",
     "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
+    "worker-src 'self' blob:",
     "frame-src 'self' https://accounts.google.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
