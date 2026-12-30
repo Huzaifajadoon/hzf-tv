@@ -151,8 +151,9 @@ const BILLING_LABELS={'free':'FREE','free-limit':'FREE LIMIT','paid':'PAID'};
 const BROWSER_AI_MODELS={
   transformersCdn:'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2',
   captions:[
-    {id:'whisper-turbo',label:'Whisper Large v3 Turbo (WebGPU)',model:'onnx-community/whisper-large-v3-turbo',device:'webgpu'},
-    {id:'whisper-base',label:'Whisper Base (WASM Fallback)',model:'onnx-community/whisper-base',device:'wasm'}
+    {id:'whisper-tiny',label:'Whisper Tiny (Fast · ~40 MB)',model:'Xenova/whisper-tiny',device:'wasm'},
+    {id:'whisper-base',label:'Whisper Base (Balanced · ~75 MB)',model:'onnx-community/whisper-base',device:'wasm'},
+    {id:'whisper-turbo',label:'Whisper v3 Turbo (WebGPU · ~150+ MB)',model:'onnx-community/whisper-large-v3-turbo',device:'webgpu'}
   ],
   matting:[
     {id:'modnet',label:'MODNet (Portrait Matting)',model:'Xenova/modnet',device:'wasm'},
@@ -200,7 +201,8 @@ const CMD_DOCS=[
   ['play','Play timeline','Timeline'],
   ['pause','Pause timeline','Timeline'],
   ['seek 2.5','Jump playhead to seconds','Timeline'],
-  ['speed 1.5','Set playback speed (0.25–4)','Timeline'],
+  ['speed 1.5','Set global timeline preview speed (0.25–4)','Timeline'],
+  ['clip speed 0.5','Set selected video/audio clip slow-mo/speed (0.25–4)','Transform'],
   ['split','Split selected clip at playhead (snaps 1fr inside boundaries)','Timeline'],
   ['delete left','Trim left of playhead','Timeline'],
   ['delete right','Trim right of playhead','Timeline'],
