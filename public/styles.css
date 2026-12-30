@@ -419,3 +419,15 @@ textarea.inp{resize:vertical;min-height:80px;line-height:1.45}
 /* v3.4.4: Clean Hub spacing */
 #hub{padding-bottom:92px!important}
 .skill-strip{min-height:36px!important;padding-bottom:4px!important}
+
+/* v3.4.5: A-to-Z mobile overflow & alignment audit (sheets, AI tools, selects, button grids) */
+*, *::before, *::after{box-sizing:border-box}
+.sheet-box, .sheet-body, .card, .hub-card, .ai-card, .tool-card{max-width:100%!important;overflow-x:hidden!important}
+.sheet-tabs{padding:0 14px 4px!important;scroll-padding-inline:14px;-webkit-overflow-scrolling:touch}
+.sheet-body .row, .hub-card .row, .modal .row{max-width:100%!important;min-width:0!important;flex-wrap:wrap!important}
+.sheet-body select, .hub-card select, .modal select,
+.sheet-body input:not([type=checkbox]):not([type=radio]):not([type=range]),
+.sheet-body textarea{width:100%!important;max-width:100%!important;min-width:0!important;text-overflow:ellipsis}
+.sheet-body .row > select{flex:1 1 140px!important;max-width:100%!important;min-width:0!important}
+.sheet-body .row > .pill{flex:1 1 auto!important;min-width:0!important;justify-content:center;text-align:center}
+#capWhisperBtn, #aiMatRunBtn, #stemRunBtn{flex:1 1 100%!important;width:100%!important}
