@@ -22,7 +22,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public', 'manifest.
 
 test('package.json, wrangler.toml, public/_headers & CI hygiene', () => {
   assert.equal(pkg.type, 'module');
-  assert.equal(pkg.version, '3.2.0');
+  assert.equal(pkg.version, '1.0.0');
   assert.equal(cap.bundledWebRuntime, undefined);
   assert.equal(pkg.dependencies, undefined);
   assert.ok(pkg.devDependencies['@capacitor/core']);
@@ -202,7 +202,7 @@ test('real extracted runtime functions behave correctly', () => {
   assert.equal(ctx4.getExportScale('4K UHD'), 4);
 });
 
-test('v3.2 bug fixes & accessibility invariants remain intact', () => {
+test('core bug fixes & accessibility invariants remain intact', () => {
   assert.equal(css.includes('font-size:10px'), false);
   assert.equal(html.includes('font-size:10px'), false);
   assert.match(appSrc, /clientWidth\|\|S\.w/); // #selBox pinch-zoom fix
@@ -212,13 +212,12 @@ test('v3.2 bug fixes & accessibility invariants remain intact', () => {
   assert.match(appSrc, /pointercancel/); // clean gesture release
   assert.match(appSrc, /DEFAULT_WORKER_API='https:\/\/hzf-tv\.hs19113181\.workers\.dev\/api\/ai'/);
   assert.match(appSrc, /sourceOffset:0/);
-  assert.match(appSrc, /STUDIO V1/);
   assert.doesNotMatch(html, /user-scalable=no/);
   assert.doesNotMatch(libsSrc, /AudioWide/);
   assert.doesNotMatch(html, /google@drive\.sync/);
 });
 
-test('v3.3 client upgrades: live timeline previews, smoothness graphs, agent groups, full commands & Google/Agent Auth', () => {
+test('live timeline previews, smoothness graphs, agent groups, full commands & Google/Agent Auth', () => {
   // 1. Live timeline previews & keyframe diamonds
   assert.match(appSrc, /function shapePreviewSvg\(/);
   assert.match(appSrc, /function buildClipPreviewHtml\(/);
@@ -296,7 +295,7 @@ test('v3.3 client upgrades: live timeline previews, smoothness graphs, agent gro
   assert.ok(!css.includes('font-size:10px'), 'Zero 10px font-size floor preserved');
 });
 
-test('v3.4 fixes: late-2026 models, browser ML, OAuth/Drive CSP, 3-tier cmd parser, presets, N+1, filmstrip/waveform & export', () => {
+test('models, browser ML, OAuth/Drive CSP, 3-tier cmd parser, presets, N+1, filmstrip/waveform & export', () => {
   // COOP & CSP
   assert.match(workerSrc, /Cross-Origin-Opener-Policy": "same-origin-allow-popups"/);
   assert.match(headersSrc, /Cross-Origin-Opener-Policy:\s*same-origin-allow-popups/);
@@ -304,7 +303,7 @@ test('v3.4 fixes: late-2026 models, browser ML, OAuth/Drive CSP, 3-tier cmd pars
   assert.match(workerSrc, /https:\/\/apis\.google\.com/);
   assert.match(headersSrc, /'wasm-unsafe-eval'/);
   assert.match(headersSrc, /https:\/\/apis\.google\.com/);
-  assert.match(swSrc, /jadoon-agency-v1/);
+  assert.match(swSrc, /jadoon-agency-studio/);
   assert.match(swSrc, /Stale-while-revalidate/i);
 
   // Late-2026 models & Browser ML registry
@@ -355,11 +354,11 @@ test('v3.4 fixes: late-2026 models, browser ML, OAuth/Drive CSP, 3-tier cmd pars
   assert.match(css, /100dvh/);
 });
 
-test('Jadoon Agency v1 final 5-pass audit: zero leftovers, real compound/matte/stems/drive-PATCH/export-clock/LLM-fallback', () => {
+test('public release audit: zero old version traces, real compound/matte/stems/drive-PATCH/export-clock/LLM-fallback', () => {
   // Zero legacy branding or storage keys
   assert.doesNotMatch(html, /STUDIO V3\.2/i);
   assert.doesNotMatch(appSrc, /STUDIO V3\.2/i);
-  assert.doesNotMatch(appSrc, /ja_v3_/);
+  assert.doesNotMatch(appSrc, /ja_v[0-9]_/);
   assert.doesNotMatch(css, /\.clip-pv\{/);
   assert.doesNotMatch(css, /\.clip-meta\{/);
 
@@ -390,7 +389,7 @@ test('Jadoon Agency v1 final 5-pass audit: zero leftovers, real compound/matte/s
   assert.match(appSrc, /async function runLlmCommandFallback\(/);
 });
 
-test('v1.1 Reference Groups, Skill Folders, Full AI Instructions & AI-chatbot command parsing', () => {
+test('Reference Groups, Skill Folders, AI Instructions & AI-chatbot command parsing', () => {
   assert.ok(html.includes('data-aitab="refs"'), 'index.html must expose References tab');
   assert.ok(css.includes('.ref-grp-card'), 'styles.css must style Reference Group cards');
   assert.ok(!css.includes('font-size:10px'), 'no 10px font sizes allowed');
@@ -404,7 +403,6 @@ test('v1.1 Reference Groups, Skill Folders, Full AI Instructions & AI-chatbot co
   assert.ok(appSrc.includes("'skill.json'"), 'Drive sync must save skill.json inside each group folder');
   assert.ok(appSrc.includes('saveWorkflowAsRefGroup'), 'Must support saving complete workflow as a Reference Group');
   assert.ok(appSrc.includes('buildFullAiInstructions'), 'Must build complete self-contained AI chatbot instructions');
-  assert.ok(appSrc.includes('EXAMPLE_3D_TUTORIAL'), 'Must include 1-click 3D Tutorial example script');
 
   const splitStart = appSrc.indexOf('function splitCommands(raw){');
   const splitEnd = appSrc.indexOf('function levenshtein(a,b){');
@@ -420,4 +418,41 @@ test('v1.1 Reference Groups, Skill Folders, Full AI Instructions & AI-chatbot co
     '```'
   ].join('\n'));
   assert.deepStrictEqual(parsed, ['ratio 16:9', 'add text "Hello; World"', 'add sfx whoosh']);
+});
+
+test('public release architecture: unified sound layer, N+1 dynamic rule, single Merge/Unmerge, phone Select mode & clean defaults', () => {
+  // Unified sound layer (single sound track type, zero separate sfx track in defTracks)
+  assert.match(appSrc, /type:'sound'/);
+  assert.doesNotMatch(appSrc.slice(appSrc.indexOf('function defTracks('), appSrc.indexOf('function mkClip(')), /type:'sfx'|type:'audio'/);
+  assert.match(appSrc, /function extractVideoAudio\(/);
+  assert.match(appSrc, /function reattachVideoAudio\(/);
+
+  // Single Group/Merge button + Unmerge support + Phone-only Select button
+  assert.match(html, /id="groupMergeBtn"/);
+  assert.doesNotMatch(html, /id="groupBtn"/);
+  assert.doesNotMatch(html, /id="mergeBtn"/);
+  assert.match(html, /id="selectModeBtn"[^>]*phone-only/);
+  assert.match(appSrc, /function groupOrMergeSelected\(/);
+  assert.match(appSrc, /function ungroupOrUnmergeSelected\(/);
+
+  // Clean empty default project & zero agent tutorial junk
+  assert.doesNotMatch(appSrc, /EXAMPLE_3D_TUTORIAL/);
+  assert.doesNotMatch(appSrc, /grp_vox/);
+  assert.doesNotMatch(appSrc, /load3dExBtn/);
+  assert.match(appSrc, /function seedProject[\s\S]*?clips:\[\]/);
+
+  // Zero native browser prompt() dialogs (Google GSI .prompt() is allowed)
+  const nonGsiPrompts = appSrc.match(/(?<!\.id\.)prompt\(/g) || [];
+  assert.equal(nonGsiPrompts.length, 0, 'Must use custom openConfirm() instead of native prompt()');
+
+  // Zero old version traces
+  assert.doesNotMatch(html, /STUDIO V1/i);
+  assert.doesNotMatch(appSrc, /ja_v1_/);
+  assert.doesNotMatch(swSrc, /jadoon-agency-v1/);
+
+  // Performance invariants: lazy color wheel, parallel IDB hydration, cached timeline DOM map, fast splash
+  assert.match(appSrc, /let _cwInited=false;/);
+  assert.match(appSrc, /Promise\.all\(toLoad\.map/);
+  assert.match(appSrc, /_tlClipEls=new Map\(\)/);
+  assert.doesNotMatch(appSrc, /\},1150\);/);
 });
