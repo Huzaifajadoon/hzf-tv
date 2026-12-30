@@ -8,9 +8,9 @@ Unified timeline · Frame-by-frame previews · Precision gear sliders · AI comm
 
 <br>
 
-[https://img.shields.io/badge/RELEASE-1.0.0-7c3aed?style=for-the-badge]
-[https://img.shields.io/badge/LICENSE-MIT-10b981?style=for-the-badge]
-[https://img.shields.io/badge/WEB%20%7C%20WIN%20%7C%20MAC%20%7C%20ANDROID%20%7C%20IOS-38bdf8?style=for-the-badge]
+![Release](https://img.shields.io/badge/RELEASE-1.0.0-7c3aed?style=for-the-badge)
+![License](https://img.shields.io/badge/LICENSE-MIT-10b981?style=for-the-badge)
+![Platforms](https://img.shields.io/badge/WEB%20%7C%20WIN%20%7C%20MAC%20%7C%20ANDROID%20%7C%20IOS-38bdf8?style=for-the-badge)
 
 </div>
 
