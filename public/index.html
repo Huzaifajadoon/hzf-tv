@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,19 +25,23 @@
   <div class="sp-ver">STUDIO V3.2 · AI EDITION</div>
 </div>
 
-<!-- Local Workspace Entry (Honest Local-Only Mode) -->
+<!-- Workspace Entry (Google Login + Local-Only Mode) -->
 <div id="auth" class="hidden">
   <div class="auth-card glass" role="dialog" aria-modal="true" aria-label="Workspace Setup">
     <div class="ja-logo">JA</div>
     <h1>Jadoon Agency Studio</h1>
-    <div class="sub">Local-Only Mode · Projects &amp; media save privately in this browser</div>
-    <button id="googleSignInBtn" class="g-btn" aria-label="Open Local Studio">
-      <span>✦</span><span>Continue in Local Studio</span>
+    <div class="sub">Sign in with Google or continue privately in Local-Only Mode</div>
+    <div id="gsiBtnSlot" class="gsi-slot"></div>
+    <button id="googleAuthSetupBtn" class="g-btn" aria-label="Sign in with Google">
+      <span style="font-weight:800;color:#4285F4">G</span><span>Sign in with Google</span>
     </button>
-    <div class="auth-div">OPTIONAL PROFILE</div>
+    <div class="auth-div">OR LOCAL PROFILE</div>
     <input id="authEmail" class="inp" type="text" placeholder="Your creator name (stored locally)" style="margin-bottom:10px" aria-label="Creator display name">
-    <button id="emailSignInBtn" class="pill pri" style="width:100%;height:42px;border-radius:14px">Enter Studio</button>
-    <div style="font-size:11px;color:var(--mut);margin-top:12px">100% Free · Export JSON to back up · No cloud account required</div>
+    <div class="row" style="gap:8px">
+      <button id="emailSignInBtn" class="pill pri" style="flex:1;height:40px;border-radius:14px">Enter Studio</button>
+      <button id="googleSignInBtn" class="pill acc" style="flex:1;height:40px;border-radius:14px">Local Mode</button>
+    </div>
+    <div style="font-size:11px;color:var(--mut);margin-top:12px">Projects &amp; media save privately in browser · Export JSON to back up</div>
   </div>
 </div>
 
@@ -101,6 +106,7 @@
   <div class="st-top">
     <button id="backHubBtn" class="pill ico" aria-label="Back to Projects Hub">JA</button>
     <button id="openAiBtn" class="pill acc" aria-label="Open Jadoon AI">✦ Jadoon AI</button>
+    <button id="studioAuthBtn" class="pill ico" title="Google Login &amp; Agent Auth" aria-label="Account and Agent Auth">🔐</button>
     <button id="dupBtn" class="pill ico" title="Duplicate" aria-label="Duplicate selected clip">⧉</button>
     <button id="importBtn" class="pill pri" aria-label="Import media files">+ Import</button>
     <input id="mediaInput" type="file" multiple accept="video/*,image/*,audio/*" class="hidden">
@@ -142,6 +148,7 @@
     <button id="splitBtn" class="pill">✂ Split</button>
     <button id="delLeftBtn" class="pill">← Cut</button>
     <button id="delRightBtn" class="pill">Cut →</button>
+    <button id="graphBtn" class="pill acc" title="Keyframe Smoothness Graph">∿ Graph</button>
     <button id="snapBtn" class="pill on">Snap</button>
     <button id="speedBtn" class="pill">1x</button>
     <button id="addMenuBtn" class="pill">+ Layer</button>
@@ -192,6 +199,17 @@
   </div>
 </div>
 
+<!-- Google Login & Agent Authentication Modal -->
+<div id="authModal" class="backdrop hidden" style="z-index:660">
+  <div class="modal glass" style="max-width:440px" role="dialog" aria-modal="true" aria-label="Google Login and Agent Authentication">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h3 style="font-size:15px;font-weight:800">Account &amp; Agent Auth</h3>
+      <button class="pill ico" data-close="authModal" aria-label="Close auth modal">✕</button>
+    </div>
+    <div id="authModalBody"></div>
+  </div>
+</div>
+
 <!-- Custom Glass Picker Modal -->
 <div id="pickerModal" class="backdrop sheet hidden" style="z-index:650">
   <div class="sheet-box glass" style="max-width:460px;max-height:60vh" role="dialog" aria-modal="true" aria-label="Option Picker">
@@ -222,7 +240,7 @@
 
 <!-- Edit Inspector Sheet -->
 <div id="editSheet" class="backdrop sheet hidden" style="background:rgba(4,2,10,.18);backdrop-filter:none;-webkit-backdrop-filter:none">
-  <div class="sheet-box glass" style="max-height:54vh" role="dialog" aria-modal="true" aria-label="Clip Inspector">
+  <div class="sheet-box glass" style="max-height:58vh" role="dialog" aria-modal="true" aria-label="Clip Inspector">
     <div class="sheet-hd">
       <div class="row-nb" style="gap:6px;min-width:0;flex:1">
         <button id="prevClipBtn" class="pill ico" style="width:28px;min-width:28px;height:28px;min-height:28px" title="Prev layer" aria-label="Previous clip">‹</button>
@@ -297,3 +315,4 @@
 <script src="./app.js"></script>
 </body>
 </html>
+```
