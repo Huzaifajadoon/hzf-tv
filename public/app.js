@@ -33,8 +33,8 @@ async function buildDebugInfo(){
   const crashes=ls.get('ja_crash_log',[]);
   return JSON.stringify({
     app:'Jadoon Agency Studio',
-    version:'v3.4.6',
-    sw:'v3.4.6',
+    version:'v3.4.7',
+    sw:'v3.4.7',
     webCodecs:typeof VideoEncoder==='function',
     audioEnc:typeof AudioEncoder==='function',
     offlineAudio:!!(window.OfflineAudioContext||window.webkitOfflineAudioContext),
@@ -179,7 +179,7 @@ function mkClip(o){
     font:'Inter',size:46,weight:800,trackSp:0,lineH:1.15,align:'center',
     lut:'None',bright:100,contrast:100,sat:100,hue:0,blur:0,vignette:0,
     fx:'None',trIn:'None',trOut:'None',trDur:.5,
-    anim:'pop',animDur:.6,kfEase:'ease-in-out',kfCurve:[0.42,0,0.58,1],
+    anim:'none',animDur:.6,kfEase:'ease-in-out',kfCurve:[0.42,0,0.58,1],
     vol:100,pan:0,fadeIn:.1,fadeOut:.2,mute:false,audioPreset:'Studio Voice 1',sfxIdx:0,sourceOffset:0,isCaption:false
   },o);
   if(!Array.isArray(_c.kfs)&&['video','image','text','shape'].includes(_c.kind)){
