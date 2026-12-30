@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Jadoon Agency Studio",
+  "short_name": "Jadoon Studio",
+  "description": "Free open-source local-first browser video editor with precision gear sliders, synthesized SFX, and optional BYOK AI agents",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07030d",
+  "theme_color": "#07030d",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "New Project", "short_name": "New", "url": "./?new=1" }
+  ]
+}
