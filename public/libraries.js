@@ -212,6 +212,7 @@ const CMD_DOCS=[
   ['rename "Title"','Rename selected clip','Timeline'],
   ['track hide L1','Hide track visibility','Timeline'],
   ['track show L1','Show track visibility','Timeline'],
+  ['track select L2','Set active target layer (highlights header & pill)','Timeline'],
   ['track lock L1','Lock track from edits','Timeline'],
   ['track unlock L1','Unlock track for edits','Timeline'],
   ['delete track L4','Remove empty/specific track','Timeline'],
@@ -325,7 +326,7 @@ const CMD_DOCS=[
   ['layer down','Move selected clip one layer down','Timeline'],
   ['move layer L1','Move selected clip to a specific track ID','Timeline'],
   // Parameterized Keyframes
-  ['keyframe x=10 y=-20 scale=120 rot=0 at 1.5s','Add keyframe with exact values and time','Keyframes'],
+  ['keyframe x=10 y=-20 scale=120 rot=0 opacity=80 at 1.5s','Add keyframe with exact values and time','Keyframes'],
   // Real Browser-Side AI & Pro Chroma
   ['chroma pro #00ff00 38 15 40','Pro YCbCr/HSL chroma key (color tol feather spill)','Color & FX'],
   ['ai captions auto','Transcribe selected audio/video via Whisper WebGPU/WASM','AI'],
