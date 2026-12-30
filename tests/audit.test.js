@@ -217,3 +217,81 @@ test('v3.2 bug fixes & accessibility invariants remain intact', () => {
   assert.doesNotMatch(libsSrc, /AudioWide/);
   assert.doesNotMatch(html, /google@drive\.sync/);
 });
+
+test('v3.3 client upgrades: live timeline previews, smoothness graphs, agent groups, full commands & Google/Agent Auth', () => {
+  // 1. Live timeline previews & keyframe diamonds
+  assert.match(appSrc, /function shapePreviewSvg\(/);
+  assert.match(appSrc, /function buildClipPreviewHtml\(/);
+  assert.match(appSrc, /function extractVideoThumb\(/);
+  assert.match(appSrc, /clip-kf-dot/);
+  assert.match(appSrc, /clip-film/);
+  assert.match(appSrc, /clip-wave/);
+  assert.match(css, /\.tl-lane\{height:46px\}/);
+
+  // 2. Smoothness graph Cubic-Bezier solver math
+  const bezierFn = appSrc.match(/function evalCubicBezier\([\s\S]*?\n\}/);
+  assert.ok(bezierFn, 'evalCubicBezier must exist');
+  const clampFn = 'const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));';
+  const ctx = {};
+  vm.runInNewContext(clampFn + '\n' + bezierFn[0], ctx);
+  assert.equal(ctx.evalCubicBezier(0.42, 0, 0.58, 1, 0), 0);
+  assert.equal(ctx.evalCubicBezier(0.42, 0, 0.58, 1, 1), 1);
+  assert.ok(Math.abs(ctx.evalCubicBezier(0, 0, 1, 1, 0.35) - 0.35) < 1e-4);
+  assert.ok(Math.abs(ctx.evalCubicBezier(0.42, 0, 0.58, 1, 0.5) - 0.5) < 1e-2);
+  assert.ok(ctx.evalCubicBezier(0.42, 0, 1, 1, 0.5) < 0.5, 'ease-in should be slower at midpoint');
+  assert.ok(ctx.evalCubicBezier(0, 0, 0.58, 1, 0.5) > 0.5, 'ease-out should be faster at midpoint');
+  assert.ok(ctx.evalCubicBezier(0.34, 1.56, 0.64, 1, 0.7) > 1, 'overshoot should exceed 1');
+  assert.match(html, /id="graphBtn"/);
+
+  // 3. Providers grouped into free / free-limit / paid with freeLimit labels
+  const libsCtx = {};
+  vm.runInNewContext(libsSrc + '\nglobalThis.PROVIDERS=PROVIDERS;globalThis.CMD_DOCS=CMD_DOCS;globalThis.EASING_PRESETS=EASING_PRESETS;', libsCtx);
+  assert.ok(libsCtx.EASING_PRESETS.length >= 10);
+  assert.ok(libsCtx.PROVIDERS.length >= 45);
+  const groups = { free: 0, 'free-limit': 0, paid: 0 };
+  for (const p of libsCtx.PROVIDERS) {
+    assert.ok(['free', 'free-limit', 'paid'].includes(p.billingGroup), `Invalid billingGroup for ${p.id}`);
+    assert.ok(p.freeLimit && p.freeLimit.length > 0, `Missing freeLimit for ${p.id}`);
+    groups[p.billingGroup]++;
+  }
+  assert.ok(groups.free >= 5, `Expected >=5 free agents, got ${groups.free}`);
+  assert.ok(groups['free-limit'] >= 10, `Expected >=10 free-limit agents, got ${groups['free-limit']}`);
+  assert.ok(groups.paid >= 5, `Expected >=5 paid agents, got ${groups.paid}`);
+
+  // 4. Full categorized CMD_DOCS & new commands present in runCommands()
+  assert.ok(libsCtx.CMD_DOCS.length >= 90, `Expected >=90 commands, got ${libsCtx.CMD_DOCS.length}`);
+  for (const entry of libsCtx.CMD_DOCS) {
+    assert.equal(entry.length, 3, `CMD_DOCS entry missing category: ${entry[0]}`);
+  }
+  for (const requiredCmd of [
+    'easing smooth',
+    'curve 0.22 1 0.36 1',
+    'graph open',
+    'agent tier free-limit',
+    'agent select workers_llama4',
+    'auth',
+    'export srt',
+    'fit',
+    'new project "Reel 1"',
+    'captions "First line | Second line"'
+  ]) {
+    assert.ok(libsCtx.CMD_DOCS.some(d => d[0] === requiredCmd), `Missing CMD_DOCS entry: ${requiredCmd}`);
+  }
+  assert.match(appSrc, /l\.startsWith\('easing '\)/);
+  assert.match(appSrc, /l\.startsWith\('curve '\)/);
+  assert.match(appSrc, /l\.startsWith\('agent tier '\)/);
+  assert.match(appSrc, /l\.startsWith\('agent select '\)/);
+  assert.match(appSrc, /l==='auth'/);
+  assert.match(appSrc, /l==='fit'/);
+
+  // 5. Real Google Identity Services Login + Agent Auth Manager + CSP
+  assert.match(html, /id="authModal"/);
+  assert.match(html, /id="googleAuthSetupBtn"/);
+  assert.match(appSrc, /https:\/\/accounts\.google\.com\/gsi\/client/);
+  assert.match(appSrc, /function decodeJwtPayload\(/);
+  assert.match(appSrc, /function openAuthModal\(/);
+  assert.match(workerSrc, /https:\/\/accounts\.google\.com/);
+  assert.match(headersSrc, /https:\/\/accounts\.google\.com/);
+  assert.doesNotMatch(appSrc, /name:'Studio V3\.1'/);
+  assert.ok(!css.includes('font-size:10px'), 'Zero 10px font-size floor preserved');
+});
