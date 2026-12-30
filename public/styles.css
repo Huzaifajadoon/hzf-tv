@@ -408,3 +408,11 @@ textarea.inp{resize:vertical;min-height:80px;line-height:1.45}
 .skill-strip .ref-chip{flex:0 0 auto!important;white-space:nowrap}
 .tl-hd [data-mv]{min-width:18px!important;height:20px!important;padding:0 2px!important;font-size:11px!important;line-height:1!important;opacity:.85}
 .tl-hd [data-mv]:active{opacity:1;color:#d8b4fe}
+
+/* v3.4.3: Fix collapsed Hub horizontal strips + quick AI tool pill row */
+.proj-strip{flex-shrink:0!important;min-height:132px!important;align-items:stretch!important}
+.proj-strip .proj-card{min-height:124px;display:flex;flex-direction:column;justify-content:space-between}
+.skill-strip{flex-shrink:0!important;min-height:42px!important;align-items:center!important}
+.qa-tools-bar{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.qa-tools-bar::-webkit-scrollbar{display:none}
+.qa-tools-bar .pill{flex:0 0 auto;height:28px;min-height:28px;font-size:11px;padding:0 10px}

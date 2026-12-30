@@ -337,6 +337,7 @@ const CMD_DOCS=[
   ['chroma pro #00ff00 38 15 40','Pro YCbCr/HSL chroma key (color tol feather spill)','Color & FX'],
   ['ai captions auto','Transcribe selected audio/video via Whisper WebGPU/WASM','AI'],
   ['ai matting modnet','Run AI subject matting (modnet/birefnet/matanyone2)','AI'],
+  ['ai eq', 'Open 3-band Equalizer (Audio inspector tab)', 'audio'],
   ['ai stems','Separate vocals & instrumental via HTDemucs v4','AI'],
   // Google Drive Sync
   ['drive connect','Sign in with Google Drive scope (drive.file)','Auth'],
