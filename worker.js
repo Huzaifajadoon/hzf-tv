@@ -182,12 +182,14 @@ async function chatPing(ep, key, model) {
   let r = await fetch(ep, {
     method: "POST",
     headers: hdr,
+    redirect: "manual",
     body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 })
   });
   if (r.status === 400) {
     r = await fetch(ep, {
       method: "POST",
       headers: hdr,
+      redirect: "manual",
       body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_completion_tokens: 1 })
     });
   }
@@ -200,9 +202,22 @@ async function handleAI(request, env, cors) {
     return json({ ok: false, error: "Rate limit exceeded. Please wait a minute before trying again." }, 429, cors);
   }
 
+  const contentLen = parseInt(request.headers.get("Content-Length") || "0", 10);
+  if (contentLen > 262_144) {
+    return json({ ok: false, error: "Request body too large (max 256 KB)." }, 413, cors);
+  }
+  let rawBody;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return json({ ok: false, error: "Failed to read request body" }, 400, cors);
+  }
+  if (rawBody.length > 262_144) {
+    return json({ ok: false, error: "Request body too large (max 256 KB)." }, 413, cors);
+  }
   let b;
   try {
-    b = await request.json();
+    b = JSON.parse(rawBody);
   } catch {
     return json({ ok: false, error: "Bad JSON body" }, 400, cors);
   }
@@ -294,7 +309,8 @@ async function handleAI(request, env, cors) {
       let res;
       if (isGemini) {
         res = await fetch(parsedUrl.toString(), {
-          headers: { "x-goog-api-key": String(key) }
+          headers: { "x-goog-api-key": String(key) },
+          redirect: "manual"
         });
       } else if (isAnthropic) {
         res = await fetch("https://api.anthropic.com/v1/models", {
@@ -316,7 +332,7 @@ async function handleAI(request, env, cors) {
     /* ---- RUN AGENT ---- */
     let text = "";
     if (isGemini) {
-      const base = parsedUrl.toString().replace(/\/+$/, "");
+      const base = (parsedUrl.origin + parsedUrl.pathname).replace(/\/+$/, "");
       const gemUrl = `${base}/${encodeURIComponent(cleanModel)}:generateContent`;
       const r = await fetch(gemUrl, {
         method: "POST",
