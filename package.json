@@ -1,10 +1,10 @@
 {
   "name": "jadoon-agency-studio",
-  "version": "3.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "author": "Huzaifa Jadoon",
-  "description": "Jadoon Agency Studio — Hybrid Free Open-Source & Paid AI Agentic + Manual Video Editor",
+  "description": "Jadoon Agency Studio — Fast Browser Video Editor with AI Command & Agent Support",
   "main": "main.js",
   "scripts": {
     "dev": "wrangler dev",
@@ -35,7 +35,9 @@
       "public/**/*"
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "public/icon.ico"
     },
     "nsis": {
@@ -43,7 +45,9 @@
       "perMachine": false
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "icon": "public/icon.icns",
       "category": "public.app-category.video"
     }
