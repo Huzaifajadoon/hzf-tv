@@ -1,4 +1,4 @@
-const CACHE = "jadoon-studio-v8";
+const CACHE = "jadoon-agency-v1";
 const CORE = [
   "./",
   "./index.html",
@@ -54,7 +54,31 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Cache-first for static assets
+  // Stale-while-revalidate for core app JS/CSS so returning users get fresh updates automatically
+  const isCoreCode =
+    url.pathname.endsWith("/app.js") ||
+    url.pathname.endsWith("/styles.css") ||
+    url.pathname.endsWith("/libraries.js");
+
+  if (isCoreCode) {
+    e.respondWith(
+      caches.match(req).then((cached) => {
+        const net = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200 && res.type === "basic") {
+              const clone = res.clone();
+              caches.open(CACHE).then((c) => c.put(req, clone));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || net;
+      })
+    );
+    return;
+  }
+
+  // Cache-first for static media/icon assets
   e.respondWith(
     caches.match(req).then(
       (cached) =>
