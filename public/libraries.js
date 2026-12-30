@@ -1,4 +1,4 @@
-/* Jadoon Agency Studio — Data & Provider Libraries (v1.0) */
+/* Jadoon Agency Studio — Data & Provider Libraries */
 'use strict';
 /* ====== LIBRARIES (100+ EACH, COMPACT) ====== */
 const RATIOS=[['9:16 Reel',540,960],['16:9 YouTube',960,540],['1:1 Square',720,720],['4:5 Portrait',640,800],['21:9 Cinema',1008,432],['3:4 Story',600,800]];
@@ -310,7 +310,7 @@ const CMD_DOCS=[
   ['ai refs','Open Jadoon AI References & Skill Groups tab','View'],
   ['copy ai prompt','Copy complete AI chatbot instructions with active reference skill','AI'],
   ['ref list','List all Reference Groups and file counts','References'],
-  ['ref select "Vox Style Edit"','Activate a Reference Group for AI agents','References'],
+  ['ref select "My Style"','Activate a Reference Group for AI agents','References'],
   ['ref clear','Clear pinned Reference Group (use auto-match)','References'],
   ['ref save "My Workflow"','Save last executed command workflow as a new Reference Group','References'],
   ['ai agents','Open Jadoon AI tab (free/dict/tools/refs/agents)','View'],
@@ -318,9 +318,9 @@ const CMD_DOCS=[
   ['on L2 scale 120','Run any command targeting a specific layer','Timeline'],
   ['all clips opacity 80','Run any command across all unlocked clips','Timeline'],
   ['split all','Split all unlocked clips at playhead','Timeline'],
-  ['group','Link multi-selected clips with shared groupId','Timeline'],
-  ['ungroup','Unlink clips from their group','Timeline'],
-  ['merge clips','Combine selected clips into a compound clip','Timeline'],
+  ['merge','Group/merge selected visual or sound clips into one clip','Timeline'],
+  ['unmerge','Break a merged/grouped clip back into individual clips','Timeline'],
+  ['extract audio','Detach a video clip sound into the Sound layer','Timeline'],
   ['layer up','Move selected clip one visual/audio layer up','Timeline'],
   ['layer down','Move selected clip one layer down','Timeline'],
   ['move layer L1','Move selected clip to a specific track ID','Timeline'],
