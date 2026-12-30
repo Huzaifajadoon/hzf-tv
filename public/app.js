@@ -369,6 +369,20 @@ function addLayer(tp='visual'){
   toast('Added '+nt.name);
   return nt;
 }
+function moveTrack(tid,dir){
+  const i=S.tracks.findIndex(t=>t.id===tid);
+  if(i===-1)return false;
+  const cur=S.tracks[i];
+  const j=i+dir;
+  if(j<0||j>=S.tracks.length){toast(`${cur.name} is already at the ${dir<0?'top':'bottom'}`);return false;}
+  if(S.tracks[j].type!==cur.type){toast(`Can't move ${cur.type} layer past a ${S.tracks[j].type} layer`);return false;}
+  snapHist();
+  [S.tracks[i],S.tracks[j]]=[S.tracks[j],S.tracks[i]];
+  setActiveTrack(cur.id);
+  renderAll();
+  toast(`Moved ${cur.name} ${dir<0?'up':'down'}`);
+  return true;
+}
 function ensureSpareTracks(){
   // Exact N+1 rule: 0 occupied -> 1 visible, 1 occupied -> 2 visible, 2 occupied -> 3 visible, etc.
   ['visual','sound'].forEach(tp=>{
@@ -1342,6 +1356,8 @@ function renderTimeline(){
     <div class="tl-hd ${tr.type}${isAct?' active':''}" data-tid="${esc(tr.id)}" role="button" tabindex="0" aria-pressed="${isAct?'true':'false'}" title="Tap to select ${esc(tr.name)} (${tr.type})" style="--layer-c:${col}">
       <span class="tl-hd-name">${esc(tr.name)}</span>
       <span style="display:flex;gap:1px;flex-shrink:0">
+        <button data-mv="${esc(tr.id)}" data-dir="-1" aria-label="Move layer up" title="Move layer up">↑</button>
+        <button data-mv="${esc(tr.id)}" data-dir="1" aria-label="Move layer down" title="Move layer down">↓</button>
         <button data-eye="${esc(tr.id)}" class="${tr.vis?'':'off'}" aria-label="Toggle track visibility">${tr.type==='sound'?(tr.vis?'🔊':'🔇'):'👁'}</button>
         <button data-lck="${esc(tr.id)}" class="${tr.lock?'':'off'}" aria-label="Toggle track lock">${tr.lock?'🔒':'🔓'}</button>
       </span>
@@ -1357,24 +1373,25 @@ function renderTimeline(){
     let _pStart=null,_lastSelAt=0;
     const trigger=()=>{const now=Date.now();if(now-_lastSelAt<250)return;_lastSelAt=now;selectTrackFromHead(hd.dataset.tid);};
     hd.addEventListener('pointerdown',e=>{
-      if(e.target.closest('[data-eye],[data-lck]'))return;
+      if(e.target.closest('[data-eye],[data-lck],[data-mv]'))return;
       _pStart={x:e.clientX,y:e.clientY};
     });
     hd.addEventListener('pointerup',e=>{
-      if(!_pStart||e.target.closest('[data-eye],[data-lck]')){_pStart=null;return;}
+      if(!_pStart||e.target.closest('[data-eye],[data-lck],[data-mv]')){_pStart=null;return;}
       const dist=Math.hypot(e.clientX-_pStart.x,e.clientY-_pStart.y);
       _pStart=null;
       if(dist<10)trigger();
     });
     hd.addEventListener('pointercancel',()=>{_pStart=null;});
     hd.onclick=e=>{
-      if(e.target.closest('[data-eye],[data-lck]'))return;
+      if(e.target.closest('[data-eye],[data-lck],[data-mv]'))return;
       trigger();
     };
     hd.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();trigger();}};
   });
   $('#tlHeads').querySelectorAll('[data-eye]').forEach(b=>b.onclick=e=>{e.stopPropagation();const t=S.tracks.find(x=>x.id===b.dataset.eye);if(t){t.vis=!t.vis;haptic(8);toast(`${t.name}: ${t.vis?(t.type==='sound'?'unmuted':'visible'):(t.type==='sound'?'muted':'hidden')}`);renderAll()}});
   $('#tlHeads').querySelectorAll('[data-lck]').forEach(b=>b.onclick=e=>{e.stopPropagation();const t=S.tracks.find(x=>x.id===b.dataset.lck);if(t){t.lock=!t.lock;haptic(8);toast(`${t.name}: ${t.lock?'locked':'unlocked'}`);renderAll()}});
+  $('#tlHeads').querySelectorAll('[data-mv]').forEach(b=>b.onclick=e=>{e.stopPropagation();moveTrack(b.dataset.mv,Number(b.dataset.dir)||0)});
   const selSet=new Set(S.selIds&&S.selIds.length?S.selIds:(S.selId?[S.selId]:[]));
   if(S.selId&&!S.selectMode)selSet.add(S.selId);
   const rowsEl=$('#tlTrackRows');
@@ -2220,6 +2237,8 @@ function runCommands(raw){
     else if(l==='agent verify'){S.aiSubView='models';openAiSheet('agents');setTimeout(()=>$('#agentVerifyBtn')?.click(),40);logs.push('✓ Verifying active agent...')}
     else if(l.startsWith('agent run ')){const q=quoted()||line.slice(10).trim();openAiSheet('agents');setTimeout(()=>{if($('#agentPrompt'))$('#agentPrompt').value=q;$('#agentRunBtn')?.click()},40);logs.push('✓ Running active agent...')}
     else if(l.startsWith('add track')){const tp=l.includes('audio')||l.includes('sfx')||l.includes('sound')?'sound':'visual';const tr=addLayer(tp);logs.push(`✓ Active track → ${tr.name}`)}
+    else if(l==='track up'||l==='layer up'){const at=getActiveTrack();if(at&&moveTrack(at.id,-1))logs.push(`✓ Moved ${at.name} up`);else logs.push('✗ Already at top')}
+    else if(l==='track down'||l==='layer down'){const at=getActiveTrack();if(at&&moveTrack(at.id,1))logs.push(`✓ Moved ${at.name} down`);else logs.push('✗ Already at bottom')}
     else if(l.startsWith('snap ')){S.snap=l.includes('on');$('#snapBtn').classList.toggle('on',S.snap);logs.push(`✓ Snap → ${S.snap}`)}
     else if(l.startsWith('zoom')){const n=num(/(\d+)/);if(n){S.zoom=clamp(n,40,260);$('#zoomPct').textContent=S.zoom+'%';syncZoomSlider(S.zoom);logs.push(`✓ Zoom → ${S.zoom}%`)}}
     else if(l.startsWith('unit ')){S.unit=l.includes('frame')?'FRAMES':'SEC';$('#unitBtn').textContent=S.unit;logs.push(`✓ Unit → ${S.unit}`)}

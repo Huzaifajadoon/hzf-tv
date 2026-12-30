@@ -400,3 +400,11 @@ textarea.inp{resize:vertical;min-height:80px;line-height:1.45}
 .tl-lane.active{background:rgba(168,85,247,.14)!important;box-shadow:inset 4px 0 0 #d8b4fe,inset 0 1px 0 rgba(216,180,254,.38),inset 0 -1px 0 rgba(216,180,254,.38)!important}
 #splitBtn.can-cut{border-color:#d8b4fe!important;background:rgba(168,85,247,.32)!important;color:#fff!important;box-shadow:0 0 14px rgba(168,85,247,.65)!important;opacity:1!important}
 #splitBtn.cannot-cut{opacity:.45!important}
+
+/* v3.4.2: Horizontal Projects & Skillsets strips + layer reorder ↑/↓ buttons */
+.proj-strip{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;overflow-x:auto!important;gap:12px!important;padding-bottom:8px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.proj-strip > *{flex:0 0 220px!important;scroll-snap-align:start}
+.skill-strip{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;overflow-x:auto!important;gap:8px!important;padding-bottom:8px;-webkit-overflow-scrolling:touch}
+.skill-strip .ref-chip{flex:0 0 auto!important;white-space:nowrap}
+.tl-hd [data-mv]{min-width:18px!important;height:20px!important;padding:0 2px!important;font-size:11px!important;line-height:1!important;opacity:.85}
+.tl-hd [data-mv]:active{opacity:1;color:#d8b4fe}

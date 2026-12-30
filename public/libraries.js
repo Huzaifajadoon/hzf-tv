@@ -216,6 +216,8 @@ const CMD_DOCS=[
   ['rename "Title"','Rename selected clip','Timeline'],
   ['track hide L1','Hide track visibility','Timeline'],
   ['track show L1','Show track visibility','Timeline'],
+  ['track up', 'Move active layer one step up in stacking order', 'layer'],
+  ['track down', 'Move active layer one step down in stacking order', 'layer'],
   ['track select L2','Set active target layer (highlights header & pill)','Timeline'],
   ['track lock L1','Lock track from edits','Timeline'],
   ['track unlock L1','Unlock track for edits','Timeline'],

@@ -90,16 +90,19 @@
         <button class="pill" data-preset="1:1|30|1080p">1:1 Square</button>
         <button class="pill" data-preset="4:5|30|1080p">4:5 Portrait</button>
       </div>
-      <div style="margin-top:12px" class="lbl">Saved Skillsets</div>
-      <div id="skillList" class="row"></div>
     </div>
   </div>
 
-  <div class="row" style="justify-content:space-between;margin:8px 0 10px">
-    <span class="lbl" style="margin:0">Projects</span>
+  <div class="row" style="justify-content:space-between;margin:10px 0 8px">
+    <span class="lbl" style="margin:0">Projects (swipe sideways)</span>
     <div class="row"><button id="impProjBtn" class="pill" style="height:26px;font-size:11px">Import JSON / ZIP</button><input id="impProjInp" type="file" accept=".json,.zip,application/json,application/zip" class="hidden"><span id="projCount" style="font-size:11px;color:var(--mut)">0 saved</span></div>
   </div>
-  <div id="projGrid" class="proj-grid"></div>
+  <div id="projGrid" class="proj-grid proj-strip"></div>
+
+  <div class="row" style="justify-content:space-between;margin:12px 0 8px">
+    <span class="lbl" style="margin:0">Saved Skillsets (separate from References · swipe sideways)</span>
+  </div>
+  <div id="skillList" class="skill-strip"></div>
 </section>
 
 <!-- Studio -->
