@@ -4,6 +4,6 @@
  */
 window.JA_CONFIG = {
   googleClientId: "",
-  workerToken: "Hamda@19113181#1911491$Abeera&MeJadoon",
+  workerToken: "Abcd@1234#Abcd$1234_Abcd&1234-Abcd+1234",
   sentryDsn: ""
 };
