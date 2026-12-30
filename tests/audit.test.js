@@ -212,7 +212,7 @@ test('v3.2 bug fixes & accessibility invariants remain intact', () => {
   assert.match(appSrc, /pointercancel/); // clean gesture release
   assert.match(appSrc, /DEFAULT_WORKER_API='https:\/\/hzf-tv\.hs19113181\.workers\.dev\/api\/ai'/);
   assert.match(appSrc, /sourceOffset:0/);
-  assert.match(appSrc, /STUDIO V3\.2/);
+  assert.match(appSrc, /STUDIO V1/);
   assert.doesNotMatch(html, /user-scalable=no/);
   assert.doesNotMatch(libsSrc, /AudioWide/);
   assert.doesNotMatch(html, /google@drive\.sync/);
@@ -294,4 +294,130 @@ test('v3.3 client upgrades: live timeline previews, smoothness graphs, agent gro
   assert.match(headersSrc, /https:\/\/accounts\.google\.com/);
   assert.doesNotMatch(appSrc, /name:'Studio V3\.1'/);
   assert.ok(!css.includes('font-size:10px'), 'Zero 10px font-size floor preserved');
+});
+
+test('v3.4 fixes: late-2026 models, browser ML, OAuth/Drive CSP, 3-tier cmd parser, presets, N+1, filmstrip/waveform & export', () => {
+  // COOP & CSP
+  assert.match(workerSrc, /Cross-Origin-Opener-Policy": "same-origin-allow-popups"/);
+  assert.match(headersSrc, /Cross-Origin-Opener-Policy:\s*same-origin-allow-popups/);
+  assert.match(workerSrc, /'wasm-unsafe-eval'/);
+  assert.match(workerSrc, /https:\/\/apis\.google\.com/);
+  assert.match(headersSrc, /'wasm-unsafe-eval'/);
+  assert.match(headersSrc, /https:\/\/apis\.google\.com/);
+  assert.match(swSrc, /jadoon-agency-v1/);
+  assert.match(swSrc, /Stale-while-revalidate/i);
+
+  // Late-2026 models & Browser ML registry
+  for (const m of [
+    'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna',
+    'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5',
+    'gemini-4-carbon', 'gemini-4-neon', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-omni-1.2-flash',
+    'deepseek-flash', 'deepseek-v4-pro',
+    'mistral-large-4', 'mistral-5-flash', 'Voxtral',
+    'Grok 4.7',
+    'onnx-community/whisper-large-v3-turbo', 'onnx-community/whisper-base',
+    'timcsy/demucs-web', 'pq-yang/matanyone2'
+  ]) {
+    assert.ok(libsSrc.includes(m), `Missing model ID: ${m}`);
+  }
+
+  // Runtime test: levenshtein, normalizeCommandTier, matchPreset
+  const levFn = appSrc.match(/function levenshtein\([\s\S]*?\n\}/);
+  const verbsLine = appSrc.match(/const CMD_VERBS=[^\n]+;/);
+  const synLine = appSrc.match(/const CMD_SYNONYMS=[^\n]+;/);
+  const normFn = appSrc.match(/function normalizeCommandTier\([\s\S]*?\n\}/);
+  const matchFn = appSrc.match(/function matchPreset\([\s\S]*?\n\}/);
+  assert.ok(levFn && verbsLine && synLine && normFn && matchFn);
+  const ctx = {};
+  vm.runInNewContext([levFn[0], verbsLine[0], synLine[0], normFn[0], matchFn[0]].join('\n'), ctx);
+  assert.equal(ctx.normalizeCommandTier('scal 120').cmd, 'scale 120');
+  assert.equal(ctx.normalizeCommandTier('delte').cmd, 'delete');
+  assert.equal(ctx.normalizeCommandTier('chorma #00ff00').cmd, 'chroma #00ff00');
+  assert.equal(ctx.normalizeCommandTier('make the title bigger').cmd, 'scale 125');
+  assert.equal(ctx.matchPreset([{n:'Glow Low'},{n:'Glow Mid'},{n:'Glow High'}], 'glow', 'Mid').n, 'Glow Mid');
+
+  // Key structural fixes in app.js, index.html, styles.css
+  assert.match(appSrc, /function ensureSpareTracks\(/);
+  assert.match(appSrc, /function nextTrackNum\(/);
+  assert.match(appSrc, /function generateVideoFilmstrip\(/);
+  assert.match(appSrc, /function decodeAudioPeaks\(/);
+  assert.match(appSrc, /function saveProjDebounced\(/);
+  assert.match(appSrc, /const SEEK_DRIFT_SEC=/);
+  assert.match(appSrc, /video\/mp4;codecs=hvc1/);
+  assert.match(appSrc, /video\/webm;codecs=av01/);
+  assert.match(appSrc, /google\.accounts\.oauth2\.initTokenClient/);
+  assert.match(appSrc, /drive\.file/);
+  assert.match(appSrc, /editing-open/);
+  assert.doesNotMatch(appSrc, /text=\(await f\.text\(\)\)\.slice\(0,400\)/);
+  assert.match(html, /id="editDragHandle"/);
+  assert.match(html, /id="driveSyncBadge"/);
+  assert.match(css, /\.editing-open/);
+  assert.match(css, /100dvh/);
+});
+
+test('Jadoon Agency v1 final 5-pass audit: zero leftovers, real compound/matte/stems/drive-PATCH/export-clock/LLM-fallback', () => {
+  // Zero legacy branding or storage keys
+  assert.doesNotMatch(html, /STUDIO V3\.2/i);
+  assert.doesNotMatch(appSrc, /STUDIO V3\.2/i);
+  assert.doesNotMatch(appSrc, /ja_v3_/);
+  assert.doesNotMatch(css, /\.clip-pv\{/);
+  assert.doesNotMatch(css, /\.clip-meta\{/);
+
+  // Real export clock (no setPlay(true) race, proper clearTimeout)
+  const expBlock = appSrc.slice(appSrc.indexOf('function exportWebm('), appSrc.indexOf('/* ====== GOOGLE LOGIN'));
+  assert.match(expBlock, /clearTimeout\(expTimer\)/);
+  assert.doesNotMatch(expBlock, /setPlay\(true\)/);
+
+  // Real compound clip rendering in renderFrame()
+  const rfBlock = appSrc.slice(appSrc.indexOf('function renderFrame('), appSrc.indexOf('function fmtTime('));
+  assert.match(rfBlock, /c\.kind==='compound'/);
+  assert.match(rfBlock, /_matteCache\.get\(c\.id\)/);
+
+  // Real WAV stem encoding & IDB persistence
+  assert.match(appSrc, /function audioBufferToWavBlob\(/);
+  assert.match(appSrc, /IDB\.put\(sid,wav,'audio\/wav'/);
+
+  // Real AI matting inference (not just pipeline load)
+  assert.match(appSrc, /await seg\(rawIn\)/);
+  assert.match(appSrc, /_matteCache\.set\(c\.id,outCv\)/);
+
+  // Real Google Drive PATCH upsert + binary ref blob upload
+  assert.match(appSrc, /method:fid\?'PATCH':'POST'/);
+  assert.match(appSrc, /IDB\.get\('ref_'\+r\.id\)/);
+
+  // Global pinned AI prompt bar + LLM fallback across all tabs
+  assert.match(appSrc, /id="globalAiPrompt"/);
+  assert.match(appSrc, /async function runLlmCommandFallback\(/);
+});
+
+test('v1.1 Reference Groups, Skill Folders, Full AI Instructions & AI-chatbot command parsing', () => {
+  assert.ok(html.includes('data-aitab="refs"'), 'index.html must expose References tab');
+  assert.ok(css.includes('.ref-grp-card'), 'styles.css must style Reference Group cards');
+  assert.ok(!css.includes('font-size:10px'), 'no 10px font sizes allowed');
+
+  for (const c of ['ai refs', 'copy ai prompt', 'ref list', 'ref select', 'ref clear', 'ref save']) {
+    assert.ok(libsSrc.includes(c), `libraries.js CMD_DOCS missing ${c}`);
+  }
+
+  assert.ok(appSrc.includes('ensureSub(g.name'), 'Drive sync must create per-group subfolders');
+  assert.ok(appSrc.includes("'SKILL.md'"), 'Drive sync must save SKILL.md inside each group folder');
+  assert.ok(appSrc.includes("'skill.json'"), 'Drive sync must save skill.json inside each group folder');
+  assert.ok(appSrc.includes('saveWorkflowAsRefGroup'), 'Must support saving complete workflow as a Reference Group');
+  assert.ok(appSrc.includes('buildFullAiInstructions'), 'Must build complete self-contained AI chatbot instructions');
+  assert.ok(appSrc.includes('EXAMPLE_3D_TUTORIAL'), 'Must include 1-click 3D Tutorial example script');
+
+  const splitStart = appSrc.indexOf('function splitCommands(raw){');
+  const splitEnd = appSrc.indexOf('function levenshtein(a,b){');
+  assert.ok(splitStart > 0 && splitEnd > splitStart, 'Could not slice splitCommands');
+  const splitFn = new Function(appSrc.slice(splitStart, splitEnd) + '; return splitCommands;')();
+  const parsed = splitFn([
+    '```bash',
+    '# Step 1: setup',
+    '1. ratio 16:9',
+    '- add text "Hello; World"',
+    '// comment to ignore',
+    '* add sfx whoosh',
+    '```'
+  ].join('\n'));
+  assert.deepStrictEqual(parsed, ['ratio 16:9', 'add text "Hello; World"', 'add sfx whoosh']);
 });
