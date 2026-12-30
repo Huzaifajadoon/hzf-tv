@@ -33,8 +33,8 @@ async function buildDebugInfo(){
   const crashes=ls.get('ja_crash_log',[]);
   return JSON.stringify({
     app:'Jadoon Agency Studio',
-    version:'v3.4.0',
-    sw:'v3.4.0',
+    version:'v3.4.6',
+    sw:'v3.4.6',
     webCodecs:typeof VideoEncoder==='function',
     audioEnc:typeof AudioEncoder==='function',
     offlineAudio:!!(window.OfflineAudioContext||window.webkitOfflineAudioContext),
@@ -288,7 +288,7 @@ function buildFullAiInstructions(groupId=null){
   const cats={};
   CMD_DOCS.forEach(([cmd,desc,cat])=>{const k=cat||'General';(cats[k]=cats[k]||[]).push(`  ${cmd}  # ${desc}`)});
   const docTxt=Object.entries(cats).map(([k,lines])=>`[${k}]\n${lines.join('\n')}`).join('\n\n');
-  const projInfo=`Current Studio State: Ratio=${S.ratio}, FPS=${S.fps}, BG=${S.bg}, Playhead=${S.t.toFixed(2)}s, Clips=${S.clips.length}`;
+  const projInfo=`Current Studio State: Ratio=${S.ratio}, FPS=${S.fps}, BG=${S.bg}, Playhead=${S.t.toFixed(2)}s, ActiveLayer=${S.activeTrack}, Selected=${curClip()?.name||'none'}, Clips=${S.clips.length}`;
   const refSection=grp?`\nACTIVE REFERENCE GROUP: "${grp.name}"\nWhat I liked & how to implement:\n${grp.styleNotes||''}\n${grp.commands?'Saved workflow pattern:\n'+grp.commands.slice(0,1200)+'\n':''}`:'';
   return [
     'You are the editing director for Jadoon Agency Studio.',
@@ -1592,7 +1592,7 @@ function renderAll(){sizeStage();renderTimeline();renderFrame();saveProjDebounce
 function tick(now){
   if(!S.playing)return;
   const prevT=S.t;
-  const dt=(now-S.lastTick)/1000*S.speed;S.lastTick=now;
+  const dt=Math.min(0.1,Math.max(0,(now-S.lastTick)/1000))*S.speed;S.lastTick=now;
   S.t+=dt;
   let looped=false;
   if(S.t>=S.dur){S.t=0;looped=true}
@@ -2153,20 +2153,20 @@ function runCommands(raw){
     }else if(l.startsWith('speed')){
       const sp=num(/([\d.]+)/);if(sp){S.speed=clamp(sp,.25,4);$('#speedBtn').textContent=S.speed+'x';logs.push(`✓ Speed → ${S.speed}x${tag}`)}
     }else if(l==='split all'){
-      doSplit('all');logs.push(`✓ Split all unlocked clips at playhead${tag}`);
+      const nBefore=S.clips.length;doSplit('all');logs.push(S.clips.length>nBefore?`✓ Split all unlocked clips at playhead${tag}`:'✗ No unlocked clips under playhead');
     }else if(l==='split'){
-      doSplit('selected');logs.push(`✓ Split selected clip(s) at playhead${tag}`);
+      const nBefore=S.clips.length;doSplit('selected');logs.push(S.clips.length>nBefore?`✓ Split selected clip(s) at playhead${tag}`:'✗ Move playhead inside selected clip');
     }else if(l==='group'||l==='merge clips'||l==='merge'){
-      groupOrMergeSelected();logs.push(`✓ Merged/grouped selected clips${tag}`);
+      const nBefore=S.clips.length;groupOrMergeSelected();logs.push(S.clips.length<nBefore?`✓ Merged selected clips${tag}`:'✗ Select 2+ unlocked clips to merge');
     }else if(l==='ungroup'||l==='unmerge'){
-      ungroupOrUnmergeSelected();logs.push(`✓ Unmerged/ungrouped selected clips${tag}`);
+      const hadGroup=getSelectedClips().some(x=>(x.kind==='compound'&&Array.isArray(x.children)&&x.children.length)||x.groupId);ungroupOrUnmergeSelected();logs.push(hadGroup?`✓ Unmerged/ungrouped selected clips${tag}`:'✗ Select a merged or grouped clip to unmerge');
     }else if(l==='extract audio'||l==='detach audio'){
-      if(c&&c.kind==='video'){extractVideoAudio(c);logs.push(`✓ Extracted video audio to Sound layer${tag}`)}
+      if(c&&c.kind==='video'){const nBefore=S.clips.length;extractVideoAudio(c);logs.push(S.clips.length>nBefore?`✓ Extracted video audio to Sound layer${tag}`:'✗ Audio already extracted to Sound layer')}
       else logs.push('✗ Select a video clip to extract audio');
     }else if(l==='delete left'){
-      doCutLeft();logs.push(`✓ Deleted left${tag}`);
+      const cut=c&&!isClipLocked(c)?resolveCutTime(c,S.t):null;doCutLeft();logs.push(cut?`✓ Deleted left${tag}`:'✗ Move playhead inside the selected unlocked clip');
     }else if(l==='delete right'){
-      doCutRight();logs.push(`✓ Deleted right${tag}`);
+      const cut=c&&!isClipLocked(c)?resolveCutTime(c,S.t):null;doCutRight();logs.push(cut?`✓ Deleted right${tag}`:'✗ Move playhead inside the selected unlocked clip');
     }else if(l==='delete'){
       const sel=getSelectedClips().filter(x=>!isClipLocked(x));
       if(sel.length){sel.forEach(x=>pauseClipMedia(x.id));const rm=new Set(sel.map(x=>x.id));S.clips=S.clips.filter(x=>!rm.has(x.id));S.selId=S.clips[0]?.id||null;S.selIds=S.selId?[S.selId]:[];recalcDur();logs.push(`✓ Deleted ${sel.length} clip(s)${tag}`)}
@@ -2226,7 +2226,7 @@ function runCommands(raw){
       else if(l.startsWith('track show ')){tr.vis=true;logs.push(`✓ Shown ${tr.name}`)}
       else if(l.startsWith('track lock ')){tr.lock=true;logs.push(`✓ Locked ${tr.name}`)}
       else if(l.startsWith('track unlock ')){tr.lock=false;logs.push(`✓ Unlocked ${tr.name}`)}
-      else if(l.startsWith('delete track ')){S.tracks=S.tracks.filter(x=>x.id!==tr.id);S.clips=S.clips.filter(x=>x.track!==tr.id);if(!S.clips.some(x=>x.id===S.selId)){S.selId=S.clips[0]?.id||null;S.selIds=S.selId?[S.selId]:[]}if(S.activeTrack===tr.id)S.activeTrack=S.tracks[0]?.id||'L1';syncActiveLayerUI();logs.push(`✓ Deleted track ${tr.name}`)}
+      else if(l.startsWith('delete track ')){S.clips.filter(x=>x.track===tr.id).forEach(x=>pauseClipMedia(x.id));S.tracks=S.tracks.filter(x=>x.id!==tr.id);S.clips=S.clips.filter(x=>x.track!==tr.id);if(!S.clips.some(x=>x.id===S.selId)){S.selId=S.clips[0]?.id||null;S.selIds=S.selId?[S.selId]:[]}if(S.activeTrack===tr.id)S.activeTrack=S.tracks[0]?.id||'L1';syncActiveLayerUI();logs.push(`✓ Deleted track ${tr.name}`)}
     }
     else if(l.startsWith('captions ')){
       const txt=quoted()||line.slice(9).trim();
@@ -2242,8 +2242,8 @@ function runCommands(raw){
     else if(l==='agent verify'){S.aiSubView='models';openAiSheet('agents');setTimeout(()=>$('#agentVerifyBtn')?.click(),40);logs.push('✓ Verifying active agent...')}
     else if(l.startsWith('agent run ')){const q=quoted()||line.slice(10).trim();openAiSheet('agents');setTimeout(()=>{if($('#agentPrompt'))$('#agentPrompt').value=q;$('#agentRunBtn')?.click()},40);logs.push('✓ Running active agent...')}
     else if(l.startsWith('add track')){const tp=l.includes('audio')||l.includes('sfx')||l.includes('sound')?'sound':'visual';const tr=addLayer(tp);logs.push(`✓ Active track → ${tr.name}`)}
-    else if(l==='track up'||l==='layer up'){const at=getActiveTrack();if(at&&moveTrack(at.id,-1))logs.push(`✓ Moved ${at.name} up`);else logs.push('✗ Already at top')}
-    else if(l==='track down'||l==='layer down'){const at=getActiveTrack();if(at&&moveTrack(at.id,1))logs.push(`✓ Moved ${at.name} down`);else logs.push('✗ Already at bottom')}
+    else if(l==='track up'){const at=getActiveTrack();if(at&&moveTrack(at.id,-1))logs.push(`✓ Moved ${at.name} up`);else logs.push('✗ Already at top')}
+    else if(l==='track down'){const at=getActiveTrack();if(at&&moveTrack(at.id,1))logs.push(`✓ Moved ${at.name} down`);else logs.push('✗ Already at bottom')}
     else if(l.startsWith('snap ')){S.snap=l.includes('on');$('#snapBtn').classList.toggle('on',S.snap);logs.push(`✓ Snap → ${S.snap}`)}
     else if(l.startsWith('zoom')){const n=num(/(\d+)/);if(n){S.zoom=clamp(n,40,260);$('#zoomPct').textContent=S.zoom+'%';syncZoomSlider(S.zoom);logs.push(`✓ Zoom → ${S.zoom}%`)}}
     else if(l.startsWith('unit ')){S.unit=l.includes('frame')?'FRAMES':'SEC';$('#unitBtn').textContent=S.unit;logs.push(`✓ Unit → ${S.unit}`)}
@@ -2316,7 +2316,7 @@ function runSingleClipCmd(line,l,num,quoted,c){
   else if(l.startsWith('lut ')){const f=matchPreset(LUTS,line.slice(4),'Pro');if(f){c.lut=f.n;return `✓ LUT → ${f.n}`}return '✗ LUT not found'}
   else if(l.startsWith('fx ')){const f=matchPreset(FX_LIB,line.slice(3),'Mid');if(f){c.fx=f.n;return `✓ FX → ${f.n}`}return '✗ FX not found'}
   else if(l.startsWith('transition ')){const f=matchPreset(TRANSITIONS,line.slice(11),'Smooth');if(f){c.trIn=f.n;return `✓ Transition → ${f.n}`}return '✗ Transition not found'}
-  else if(l.startsWith('audio ')){const f=matchPreset(AUDIO_PRESETS,line.slice(6),'1');if(f){c.audioPreset=f.n;c.eqLow=clamp(f.low,-12,12);c.eqMid=clamp(f.mid,-12,12);c.eqHigh=clamp(f.high,-12,12);c.vol=clamp(f.gain??100,0,200);syncAudioNodes(S.playing);return `✓ Audio → ${f.n}`}}
+  else if(l.startsWith('audio ')){const f=matchPreset(AUDIO_PRESETS,line.slice(6),'1');if(f){c.audioPreset=f.n;c.eqLow=clamp(f.low,-12,12);c.eqMid=clamp(f.mid,-12,12);c.eqHigh=clamp(f.high,-12,12);c.vol=clamp(f.gain??100,0,200);syncAudioNodes(S.playing);return `✓ Audio → ${f.n}`}return '✗ Audio preset not found'}
   else if(l.startsWith('anim ')){const a=ANIMS.find(x=>l.includes(x));if(a){c.anim=a;return `✓ Anim → ${a}`}}
   else if(l.startsWith('volume')){const n=num(/(\d+)/);if(n!==null){c.vol=clamp(n,0,200);syncAudioNodes(S.playing);return `✓ Volume → ${c.vol}%`}}
   else if(l==='mute'){c.mute=!c.mute;syncAudioNodes(S.playing);return `✓ Mute → ${c.mute}`}
@@ -3112,14 +3112,14 @@ function doCutLeft(){
   const c=curClip();if(!c)return toast('Select a clip first to cut left');
   if(isClipLocked(c))return toast('Track is locked');
   const cut=resolveCutTime(c,S.t);
-  if(cut){snapHist();const d=cut.time-c.start;c.start=cut.time;c.dur-=d;c.sourceOffset=(c.sourceOffset||0)+d;S.t=cut.time;haptic(10);recalcDur();renderAll();toast(`Trimmed left edge${cut.snapped?' (snapped 1fr inside boundary)':''}`)}
+  if(cut){snapHist();const d=cut.time-c.start;c.start=cut.time;c.dur-=d;c.sourceOffset=(c.sourceOffset||0)+d;if(Array.isArray(c.kfs)&&c.kfs.length){c.kfs=c.kfs.map(k=>({...k,t:Number((k.t-d).toFixed(4))})).filter(k=>k.t>=0&&k.t<=c.dur)}S.t=cut.time;haptic(10);recalcDur();renderAll();toast(`Trimmed left edge${cut.snapped?' (snapped 1fr inside boundary)':''}`)}
   else toast('Move playhead inside the selected clip');
 }
 function doCutRight(){
   const c=curClip();if(!c)return toast('Select a clip first to cut right');
   if(isClipLocked(c))return toast('Track is locked');
   const cut=resolveCutTime(c,S.t);
-  if(cut){snapHist();c.dur=cut.time-c.start;S.t=cut.time;haptic(10);recalcDur();renderAll();toast(`Trimmed right edge${cut.snapped?' (snapped 1fr inside boundary)':''}`)}
+  if(cut){snapHist();c.dur=cut.time-c.start;if(Array.isArray(c.kfs)&&c.kfs.length){c.kfs=c.kfs.filter(k=>k.t<=c.dur)}S.t=cut.time;haptic(10);recalcDur();renderAll();toast(`Trimmed right edge${cut.snapped?' (snapped 1fr inside boundary)':''}`)}
   else toast('Move playhead inside the selected clip');
 }
 
@@ -3394,7 +3394,10 @@ async function importZip(file){
 async function pickMp4VideoEncoderConfig(w,h,fps){
   if(typeof window.VideoEncoder!=='function')return null;
   const bitrate=Math.round(clamp(w*h*fps*0.1,1_500_000,20_000_000));
-  const candidates=['avc1.640028','avc1.4d001f','avc1.42001f','avc1.42E01E','avc1.640033'];
+  const needsHighLvl=(w*h>2073600)||fps>30;
+  const candidates=needsHighLvl
+    ? ['avc1.640033','avc1.640032','avc1.640028','avc1.4d002a','avc1.42E01E']
+    : ['avc1.640028','avc1.4d001f','avc1.42001f','avc1.42E01E','avc1.640033'];
   for(const codec of candidates){
     try{
       const cfg={codec,width:w,height:h,bitrate,framerate:fps,avc:{format:'avc'}};
@@ -3484,6 +3487,7 @@ async function exportMp4(expQ='1080p HD'){
         const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round((off/48000)*1_000_000),data:planar});
         aEnc.encode(ad);
         ad.close();
+        while(aEnc.encodeQueueSize>20)await new Promise(r=>setTimeout(r,2));
       }
       await aEnc.flush();
     }
@@ -3546,11 +3550,13 @@ async function exportWebm(expQ='1080p HD'){
   const ec=document.createElement('canvas');ec.width=dims.w;ec.height=dims.h;
   const ectx=ec.getContext('2d');
   const setUiActive=on=>{
+    if($('#expMp4Btn'))$('#expMp4Btn').classList.toggle('hidden',on);
     if($('#expWebmBtn'))$('#expWebmBtn').classList.toggle('hidden',on);
     if($('#expCancelBtn'))$('#expCancelBtn').classList.toggle('hidden',!on);
     if(on&&$('#expDoneBtn'))$('#expDoneBtn').classList.add('hidden');
   };
   const showDone=()=>{
+    if($('#expMp4Btn'))$('#expMp4Btn').classList.remove('hidden');
     if($('#expWebmBtn'))$('#expWebmBtn').classList.remove('hidden');
     if($('#expCancelBtn'))$('#expCancelBtn').classList.add('hidden');
     if($('#expDoneBtn'))$('#expDoneBtn').classList.remove('hidden');
@@ -3615,6 +3621,7 @@ async function exportWebm(expQ='1080p HD'){
           const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round((off/48000)*1_000_000),data:planar});
           aEnc.encode(ad);
           ad.close();
+          while(aEnc.encodeQueueSize>20)await new Promise(r=>setTimeout(r,2));
         }
         await aEnc.flush();
       }
