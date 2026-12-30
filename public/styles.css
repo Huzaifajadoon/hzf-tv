@@ -362,3 +362,19 @@ textarea.inp{resize:vertical;min-height:80px;line-height:1.45}
 
 /* Linked video audio badge */
 .clip-link-ico{font-size:11px;opacity:.9;margin-right:3px}
+/* ====== ACTIVE LAYER SELECTION & LIVELY FEEDBACK ====== */
+.active-layer-pill{flex-shrink:0;height:28px;padding:0 10px;border-radius:99px;display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;background:rgba(155,92,255,.16);border:1px solid rgba(214,188,255,.38);color:var(--txt);white-space:nowrap;cursor:pointer;transition:transform .14s cubic-bezier(.22,1,.36,1),background .16s ease,border-color .16s ease,box-shadow .18s ease}
+.active-layer-pill:active{transform:scale(.94)}
+.active-layer-pill .al-dot{width:8px;height:8px;border-radius:50%;background:#a855f7;box-shadow:0 0 8px #a855f7;flex-shrink:0}
+.tl-hd{cursor:pointer;border:1px solid transparent;transition:background .16s ease,box-shadow .16s ease,transform .12s ease}
+.tl-hd:hover{background:rgba(255,255,255,.06)}
+.tl-hd:active{transform:scale(.97)}
+.tl-hd.active{background:linear-gradient(90deg,rgba(155,92,255,.28),rgba(255,255,255,.04))!important;color:#fff!important;box-shadow:inset 4px 0 0 var(--layer-c,#a855f7),inset 0 0 0 1px rgba(214,188,255,.38)}
+.tl-hd.sound.active{background:linear-gradient(90deg,rgba(16,185,129,.28),rgba(255,255,255,.04))!important;box-shadow:inset 4px 0 0 var(--layer-c,#34d399),inset 0 0 0 1px rgba(110,231,183,.42)}
+.tl-hd .tl-hd-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;text-align:left}
+.tl-hd .tl-hd-name b{font-weight:700}
+.tl-lane{cursor:pointer;transition:background .16s ease,box-shadow .16s ease}
+.tl-lane.active{background:rgba(155,92,255,.08)!important;box-shadow:inset 4px 0 0 var(--layer-c,#a855f7),inset 0 1px 0 rgba(214,188,255,.22),inset 0 -1px 0 rgba(214,188,255,.22)}
+.tl-lane.sound.active{background:rgba(16,185,129,.08)!important;box-shadow:inset 4px 0 0 var(--layer-c,#34d399),inset 0 1px 0 rgba(110,231,183,.22),inset 0 -1px 0 rgba(110,231,183,.22)}
+.pill:disabled,.pill.is-dim{opacity:.42;cursor:not-allowed}
+.proj-actions .pill.ico{width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important}
