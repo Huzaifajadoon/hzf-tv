@@ -456,3 +456,38 @@ test('public release architecture: unified sound layer, N+1 dynamic rule, single
   assert.match(appSrc, /_tlClipEls=new Map\(\)/);
   assert.doesNotMatch(appSrc, /\},1150\);/);
 });
+
+test('pre-launch UX audit: active layer selection, visual feedback, keyframe scale/opacity, README badges', () => {
+  const html = fs.readFileSync(path.join(process.cwd(), 'public/index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(process.cwd(), 'public/styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(process.cwd(), 'public/app.js'), 'utf8');
+  const readme = fs.readFileSync(path.join(process.cwd(), 'README.md'), 'utf8');
+
+  assert.match(html, /id="activeLayerPill"/, 'Active layer indicator pill missing in index.html');
+  assert.match(css, /\.tl-hd\.active/, 'Active layer header style missing in styles.css');
+  assert.match(css, /\.tl-lane\.active/, 'Active layer lane style missing in styles.css');
+  assert.match(css, /\.active-layer-pill/, 'Active layer pill style missing in styles.css');
+
+  assert.match(app, /function setActiveTrack\(/, 'setActiveTrack helper missing');
+  assert.match(app, /function syncActiveLayerUI\(/, 'syncActiveLayerUI helper missing');
+  assert.match(app, /querySelectorAll\('\.tl-hd'\)\.forEach/, 'tl-hd click handler missing');
+  assert.match(app, /querySelectorAll\('\.tl-lane'\)\.forEach/, 'tl-lane click handler missing');
+  assert.doesNotMatch(app, /track:'L1',kind:'shape'/, 'Hardcoded L1 in inspector shape grid');
+
+  assert.doesNotMatch(app, /aSc\*=kfs;/, 'Keyframe scale multiplication bug still present');
+  assert.match(app, /aSc=\(aSc\/baseSc\)\*kfs/, 'Keyframe scale replacement fix missing');
+  assert.match(app, /\(\?:opacity\|op\)=/, 'Keyframe opacity parsing missing');
+
+  assert.match(app, /Select a clip to duplicate/, 'dupBtn silent no-op not fixed');
+  assert.match(app, /Nothing to undo/, 'undoBtn silent no-op not fixed');
+  assert.match(app, /Select a clip to flip/, 'flipH/V silent no-op not fixed');
+  assert.match(app, /Select a clip first to cut left/, 'doCutLeft silent no-op not fixed');
+
+  assert.match(readme, /!\[Release\]\(https:\/\/img\.shields\.io/, 'README Release badge broken');
+  assert.match(readme, /!\[License\]\(https:\/\/img\.shields\.io/, 'README License badge broken');
+  assert.match(readme, /!\[Platforms\]\(https:\/\/img\.shields\.io/, 'README Platforms badge broken');
+  const libs = fs.readFileSync(path.join(process.cwd(), 'public/libraries.js'), 'utf8');
+  assert.match(app, /track select /, 'Jadoon AI track select command missing');
+  assert.match(libs, /track select L2/, 'Jadoon AI dict missing track select');
+  assert.match(libs, /opacity=80 at 1\.5s/, 'Jadoon AI dict missing keyframe opacity');
+});
