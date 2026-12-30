@@ -66,18 +66,15 @@
 
   <div class="hub-grid">
     <div class="hub-card glass fade-up">
-      <div class="row" style="justify-content:space-between">
-        <strong style="font-size:13px">AI References</strong>
-        <div class="row" style="gap:6px"><span id="driveSyncBadge" class="drive-badge">Local</span><span id="refCount" style="font-size:11px;color:var(--mut)">0 files</span></div>
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <strong style="font-size:13px">Skills (for AI Agents)</strong>
+        <span id="driveSyncBadge" class="drive-badge">Local</span>
       </div>
-      <div id="refDrop" class="drop-zone">Drop style clips, frames, text &amp; audio</div>
-      <div id="refList" class="ref-list"></div>
-      <input id="refInput" type="file" multiple accept="image/*,video/*,audio/*,text/*,.txt,.md,.json,.srt" class="hidden">
-      <label class="lbl">Skillset Instructions</label>
-      <div class="row">
-        <input id="skillInput" class="inp" style="flex:1" placeholder="Fast cuts, bold white text, purple glow...">
+      <div class="row" style="margin-bottom:8px">
+        <input id="skillInput" class="inp" style="flex:1" placeholder="Add skill: fast cuts, bold white text, purple glow...">
         <button id="skillSaveBtn" class="pill pri">Save</button>
       </div>
+      <div id="skillList" class="skill-strip"></div>
     </div>
     <div class="hub-card glass fade-up">
       <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -99,10 +96,15 @@
   </div>
   <div id="projGrid" class="proj-grid proj-strip"></div>
 
-  <div class="row" style="justify-content:space-between;margin:12px 0 8px">
-    <span class="lbl" style="margin:0">Saved Skillsets (separate from References · swipe sideways)</span>
+  <div class="hub-card glass fade-up" style="margin-top:12px;flex-shrink:0">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <strong style="font-size:13px">AI References</strong>
+      <span id="refCount" style="font-size:11px;color:var(--mut)">0 files</span>
+    </div>
+    <div id="refDrop" class="drop-zone">Drop style clips, frames, text &amp; audio</div>
+    <div id="refList" class="ref-list"></div>
+    <input id="refInput" type="file" multiple accept="image/*,video/*,audio/*,text/*,.txt,.md,.json,.srt" class="hidden">
   </div>
-  <div id="skillList" class="skill-strip"></div>
 </section>
 
 <!-- Studio -->

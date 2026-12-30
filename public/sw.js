@@ -1,4 +1,4 @@
-const CACHE = "jadoon-agency-studio-v3.4.3";
+const CACHE = "jadoon-agency-studio-v3.4.4";
 const CORE = [
   "./",
   "./index.html",

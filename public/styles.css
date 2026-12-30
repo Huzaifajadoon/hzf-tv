@@ -416,3 +416,6 @@ textarea.inp{resize:vertical;min-height:80px;line-height:1.45}
 .qa-tools-bar{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .qa-tools-bar::-webkit-scrollbar{display:none}
 .qa-tools-bar .pill{flex:0 0 auto;height:28px;min-height:28px;font-size:11px;padding:0 10px}
+/* v3.4.4: Clean Hub spacing */
+#hub{padding-bottom:92px!important}
+.skill-strip{min-height:36px!important;padding-bottom:4px!important}
