@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -22,7 +21,7 @@
 <div id="splash">
   <div class="sp-ring"><div class="sp-core">JA</div></div>
   <div class="sp-brand">Jadoon Agency Studio</div>
-  <div class="sp-ver">STUDIO V3.2 · AI EDITION</div>
+  <div class="sp-ver">STUDIO V1 · AI EDITION</div>
 </div>
 
 <!-- Workspace Entry (Google Login + Local-Only Mode) -->
@@ -50,7 +49,7 @@
   <div class="hub-top">
     <div class="hub-brand">
       <div class="ja-mini">JA</div>
-      <div><h2>Jadoon Agency</h2><span>STUDIO V3.2</span></div>
+      <div><h2>Jadoon Agency</h2><span>STUDIO V1</span></div>
     </div>
     <button id="hubAiBtn" class="pill acc">✦ Jadoon AI</button>
     <button id="hubUserBtn" class="pill">Account</button>
@@ -67,7 +66,7 @@
     <div class="hub-card glass fade-up">
       <div class="row" style="justify-content:space-between">
         <strong style="font-size:13px">AI References</strong>
-        <span id="refCount" style="font-size:11px;color:var(--mut)">0 files</span>
+        <div class="row" style="gap:6px"><span id="driveSyncBadge" class="drive-badge">Local</span><span id="refCount" style="font-size:11px;color:var(--mut)">0 files</span></div>
       </div>
       <div id="refDrop" class="drop-zone">Drop style clips, frames, text &amp; audio</div>
       <div id="refList" class="ref-list"></div>
@@ -154,6 +153,8 @@
     <button id="addMenuBtn" class="pill">+ Layer</button>
     <button id="flipHBtn" class="pill">Flip H</button>
     <button id="flipVBtn" class="pill">Flip V</button>
+    <button id="groupBtn" class="pill" title="Group/Ungroup Shift+Click clips">Group</button>
+    <button id="mergeBtn" class="pill" title="Merge selected into compound clip">Merge</button>
     <button id="delClipBtn" class="pill danger">Delete</button>
   </div>
 
@@ -166,7 +167,7 @@
       <div id="tlLanes" class="tl-lanes">
         <div id="tlRuler" class="tl-ruler"></div>
         <div id="tlTrackRows"></div>
-        <div id="playhead" class="playhead" style="left:0"></div>
+        <div id="playhead" class="playhead" style="left:0"><span id="phBadge" class="ph-badge">00:00.00</span></div>
       </div>
     </div>
     <div class="tl-foot">
@@ -212,7 +213,7 @@
 
 <!-- Custom Glass Picker Modal -->
 <div id="pickerModal" class="backdrop sheet hidden" style="z-index:650">
-  <div class="sheet-box glass" style="max-width:460px;max-height:60vh" role="dialog" aria-modal="true" aria-label="Option Picker">
+  <div class="sheet-box glass" style="max-width:460px;max-height:60dvh" role="dialog" aria-modal="true" aria-label="Option Picker">
     <div class="sheet-hd"><h3 id="pickerTitle">Select</h3><button class="pill ico" data-close="pickerModal" aria-label="Close picker">✕</button></div>
     <div id="pickerBody" class="sheet-body"></div>
   </div>
@@ -239,8 +240,9 @@
 </div>
 
 <!-- Edit Inspector Sheet -->
-<div id="editSheet" class="backdrop sheet hidden" style="background:rgba(4,2,10,.18);backdrop-filter:none;-webkit-backdrop-filter:none">
-  <div class="sheet-box glass" style="max-height:58vh" role="dialog" aria-modal="true" aria-label="Clip Inspector">
+<div id="editSheet" class="backdrop sheet hidden" style="background:rgba(4,2,10,.12);backdrop-filter:none;-webkit-backdrop-filter:none">
+  <div id="editSheetBox" class="sheet-box glass edit-sheet-box" role="dialog" aria-modal="true" aria-label="Clip Inspector">
+    <div id="editDragHandle" class="sheet-drag-handle" title="Drag to resize (34 / 48 / 82dvh)"><span></span></div>
     <div class="sheet-hd">
       <div class="row-nb" style="gap:6px;min-width:0;flex:1">
         <button id="prevClipBtn" class="pill ico" style="width:28px;min-width:28px;height:28px;min-height:28px" title="Prev layer" aria-label="Previous clip">‹</button>
@@ -257,7 +259,7 @@
 
 <!-- Jadoon AI Sheet -->
 <div id="aiSheet" class="backdrop sheet hidden">
-  <div class="sheet-box glass" style="max-height:86vh" role="dialog" aria-modal="true" aria-label="Jadoon AI Studio">
+  <div class="sheet-box glass" style="max-height:86dvh" role="dialog" aria-modal="true" aria-label="Jadoon AI Studio">
     <div class="sheet-hd">
       <h3>✦ Jadoon AI</h3>
       <button class="pill ico" data-close="aiSheet" aria-label="Close AI panel">✕</button>
@@ -266,6 +268,7 @@
       <button class="pill on" data-aitab="free">Free Commands</button>
       <button class="pill" data-aitab="dict">Command List</button>
       <button class="pill" data-aitab="tools">AI Tools</button>
+      <button class="pill" data-aitab="refs">References</button>
       <button class="pill" id="aiAgentsTabBtn" data-aitab="agents">AI Agents</button>
     </div>
     <div id="aiBody" class="sheet-body"></div>
@@ -315,4 +318,3 @@
 <script src="./app.js"></script>
 </body>
 </html>
-```
